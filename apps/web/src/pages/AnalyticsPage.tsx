@@ -1,11 +1,16 @@
-import { useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { RefreshCcw, X } from "lucide-react";
 
 import { useAnalytics } from "../hooks/useAnalytics";
 import { useRegions } from "../hooks/useRegions";
+import { reportingDetailQueryKey } from "../hooks/useReportingNote";
+import { useAdminAccess } from "../lib/auth";
+import { hasMinimumRouteRole } from "../config/routes";
 import { apiClient } from "../api/client";
 import { appConfig } from "../config/app";
+import { analyticsParamDefaults, mergeAnalyticsParams, parseAnalyticsParams, type AnalyticsParamValues } from "../lib/analytics-params";
 import { Card, CardContent } from "../components/ui/card";
 import { Button } from "../components/ui/button";
 import {
@@ -18,36 +23,39 @@ import { KpiCards } from "../components/analytics/KpiCards";
 import { MonthlyTrendChart } from "../components/analytics/MonthlyTrendChart";
 import { RegionComparison } from "../components/analytics/RegionComparison";
 import { TargetVarianceChart } from "../components/analytics/TargetVarianceChart";
-import { hasAnalyticsData, formatAmount, formatPeriod, formatPercent, formatUpdatedAt, normalizeAnalyticsPeriod } from "../components/analytics/analytics-utils";
+import { ReportingMatrixTable, type SelectedReportingCell } from "../components/analytics/ReportingMatrixTable";
+import { ReportingNotePanel } from "../components/analytics/ReportingNotePanel";
+import { SavedViewsMenu } from "../components/dashboard/SavedViewsMenu";
+import { SortableHeader } from "../components/ui/SortableHeader";
+import { sortRows, useSortState } from "../lib/table";
+import { REPORTING_STATUS_LABELS } from "../lib/labels";
+import { hasAnalyticsData, formatAmount, formatAmountFull, formatPeriod, formatPercent, formatUpdatedAt, normalizeAnalyticsPeriod } from "../components/analytics/analytics-utils";
 
 import type {
   AnalyticsAmountBasis,
   AnalyticsOverview,
   AnalyticsProvinceMetric,
-  AnalyticsReportingCell,
-  AnalyticsRankingCriterion,
-  ReportingStatus
+  AnalyticsRankingCriterion
 } from "../types/analytics";
 
 interface AnalyticsPageProps {
   period?: string;
 }
 
-function statusClasses(status: ReportingStatus): string {
-  if (status === "Reporting") return "border-emerald-200 bg-emerald-50 text-emerald-800";
-  if (status === "Delayed") return "border-amber-200 bg-amber-50 text-amber-800";
-  return "border-rose-200 bg-rose-50 text-rose-800";
-}
+type ProvinceSortKey = "name" | "actual" | "achievement" | "yoy" | "coverage";
 
-function StatusCell({ cell }: { cell: AnalyticsReportingCell }) {
-  return (
-    <span className={`inline-flex min-w-20 justify-center rounded-lg border px-2 py-1 text-[11px] font-bold ${statusClasses(cell.status)}`}>
-      {cell.status}
-    </span>
-  );
+function provinceSortValue(province: AnalyticsProvinceMetric, key: ProvinceSortKey) {
+  if (key === "name") return province.provinceName;
+  if (key === "actual") return province.actual;
+  if (key === "achievement") return province.achievementPercentage;
+  if (key === "yoy") return province.yoyPercentage;
+  return province.reportingCoverage;
 }
 
 function ProvinceComparison({ data, publicMode }: { data: AnalyticsProvinceMetric[]; publicMode: boolean }) {
+  const { sort, toggleSort } = useSortState<ProvinceSortKey>();
+  const rows = useMemo(() => sortRows(data, sort.key, sort.dir, provinceSortValue), [data, sort.key, sort.dir]);
+  const headerClass = "px-4 py-3 font-extrabold";
   return (
     <AnalyticsSection
       title="Perbandingan antarprovinsi"
@@ -61,18 +69,19 @@ function ProvinceComparison({ data, publicMode }: { data: AnalyticsProvinceMetri
           <table className="w-full min-w-[680px] text-left text-xs">
             <thead className="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500">
               <tr>
-                <th className="px-4 py-3 font-extrabold">Provinsi</th>
-                <th className="px-4 py-3 font-extrabold">Aktual</th>
-                <th className="px-4 py-3 font-extrabold">Pencapaian</th>
-                <th className="px-4 py-3 font-extrabold">YoY</th>
-                <th className="px-4 py-3 font-extrabold">Kepatuhan</th>
+                <SortableHeader label="Provinsi" sortKey="name" sort={sort} onSort={toggleSort} className={headerClass} />
+                {!publicMode && <SortableHeader label="Aktual" sortKey="actual" sort={sort} onSort={toggleSort} firstDir="desc" className={headerClass} />}
+                {publicMode && <th scope="col" className={headerClass}>Aktual</th>}
+                <SortableHeader label="Pencapaian" sortKey="achievement" sort={sort} onSort={toggleSort} firstDir="desc" className={headerClass} />
+                <SortableHeader label="YoY" sortKey="yoy" sort={sort} onSort={toggleSort} firstDir="desc" className={headerClass} />
+                <SortableHeader label="Kepatuhan" sortKey="coverage" sort={sort} onSort={toggleSort} firstDir="desc" className={headerClass} />
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {data.map((province) => (
+              {rows.map((province) => (
                 <tr key={province.provinceId ?? province.provinceName} className="text-slate-700">
                   <td className="px-4 py-3 font-bold text-slate-900">{province.provinceName}</td>
-                  <td className="px-4 py-3 font-semibold">{formatAmount(province.actual, publicMode)}</td>
+                  <td className="px-4 py-3 font-semibold">{formatAmountFull(province.actual, publicMode)}</td>
                   <td className="px-4 py-3 font-semibold">{formatPercent(province.achievementPercentage)}</td>
                   <td className="px-4 py-3 font-semibold">{formatPercent(province.yoyPercentage, true)}</td>
                   <td className="px-4 py-3 font-semibold">{formatPercent(province.reportingCoverage)}</td>
@@ -114,63 +123,24 @@ function YearOverYear({ data, publicMode }: { data: AnalyticsOverview["yoyCompar
   );
 }
 
-interface SelectedReportingCell {
-  regionId: string | null;
-  regionName: string;
-  period: string;
-  cell: AnalyticsReportingCell;
-}
-
-function ReportingMatrix({ data, onSelect }: { data: AnalyticsOverview["reportingMatrix"]; onSelect: (selection: SelectedReportingCell) => void }) {
-  return (
-    <AnalyticsSection
-      title="Matriks kepatuhan pelaporan"
-      description="Status pelaporan setiap kabupaten/kota: Reporting, Missing, atau Delayed."
-      eyebrow="Kepatuhan"
-    >
-      {data.regions.length === 0 ? (
-        <p className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 p-6 text-sm text-slate-500">Matriks pelaporan belum tersedia.</p>
-      ) : (
-        <div className="overflow-x-auto rounded-2xl border border-slate-200" tabIndex={0} aria-label="Tabel matriks pelaporan">
-          <table className="w-full min-w-[760px] text-left text-xs">
-            <thead className="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500">
-              <tr>
-                <th className="sticky left-0 bg-slate-50 px-4 py-3 font-extrabold">Wilayah</th>
-                {data.periods.map((period) => <th key={period} className="px-3 py-3 text-center font-extrabold">{formatPeriod(period)}</th>)}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {data.regions.slice(0, 514).map((region) => (
-                <tr key={region.regionId ?? region.regionName}>
-                  <th className="sticky left-0 bg-white px-4 py-3 text-left font-bold text-slate-800">{region.regionName}</th>
-                  {data.periods.map((period, index) => {
-                    const cell = region.cells.find((item) => item.period === period) ?? region.cells[index];
-                    return <td key={`${region.regionId ?? region.regionName}-${period}`} className="px-3 py-2 text-center">{cell ? <button type="button" className="rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500/40" onClick={() => onSelect({ regionId: region.regionId, regionName: region.regionName, period, cell })} aria-label={`Lihat detail ${region.regionName} ${formatPeriod(period)}`}><StatusCell cell={cell} /></button> : <span className="text-slate-300">—</span>}</td>;
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </AnalyticsSection>
-  );
-}
-
 function ReportingDetailDrawer({ selection, publicMode, onClose }: { selection: SelectedReportingCell | null; publicMode: boolean; onClose: () => void }) {
+  const { role } = useAdminAccess();
+  // Always fetched (even when the cell carries an inline detail) so the note is current.
   const detailQuery = useQuery({
-    queryKey: ["reporting-matrix-detail", selection?.regionId, selection?.period],
+    queryKey: reportingDetailQueryKey(selection?.regionId, selection?.period),
     queryFn: () => apiClient.getReportingMatrixDetail(selection?.regionId as string, selection?.period as string),
-    enabled: Boolean(selection?.regionId) && !selection?.cell.detail,
+    enabled: Boolean(selection?.regionId),
     staleTime: 5 * 60 * 1000
   });
   if (!selection) return null;
   const detail = selection.cell.detail ?? detailQuery.data;
+  const note = detailQuery.data?.note ?? null;
+  const canEditNote = !publicMode && hasMinimumRouteRole(role, "operator");
   const amount = (value: number | null | undefined) => publicMode ? "Data terbatas" : formatAmount(value ?? null);
   return (
     <aside className="fixed inset-y-0 right-0 z-[60] w-full max-w-md overflow-y-auto border-l border-slate-200 bg-white p-6 shadow-2xl" aria-label="Detail pelaporan" role="dialog">
       <div className="flex items-start justify-between gap-4">
-        <div><p className="text-[10px] font-extrabold uppercase tracking-widest text-emerald-700">Detail pelaporan</p><h2 className="mt-1 text-lg font-extrabold text-slate-900">{selection.regionName}</h2><p className="mt-1 text-xs text-slate-500">{formatPeriod(selection.period)} · {selection.cell.status}</p></div>
+        <div><p className="text-[10px] font-extrabold uppercase tracking-widest text-emerald-700">Detail pelaporan</p><h2 className="mt-1 text-lg font-extrabold text-slate-900">{selection.regionName}</h2><p className="mt-1 text-xs text-slate-500">{formatPeriod(selection.period)} · {REPORTING_STATUS_LABELS[selection.cell.status] ?? "—"}</p></div>
         <Button type="button" variant="outline" size="icon" aria-label="Tutup detail pelaporan" onClick={onClose}><X className="h-4 w-4" aria-hidden="true" /></Button>
       </div>
       {detailQuery.isLoading && !detail && <p className="mt-8 text-sm text-slate-500">Memuat rincian…</p>}
@@ -178,10 +148,19 @@ function ReportingDetailDrawer({ selection, publicMode, onClose }: { selection: 
       {detail && (
         <div className="mt-6 space-y-4">
           <dl className="grid grid-cols-2 gap-3">
-            {[["Bruto", detail.grossAmount], ["Share", detail.shareAmount], ["Netto", detail.netAmount], ["Target", detail.targetAmount]].map(([label, value]) => <div key={String(label)} className="rounded-xl border border-slate-200 bg-slate-50 p-3"><dt className="text-[10px] font-bold uppercase tracking-wider text-slate-500">{label}</dt><dd className="mt-1 text-sm font-extrabold text-slate-900">{amount(value as number | null)}</dd></div>)}
+            {[["Bruto", detail.grossAmount], ["Bagian provinsi", detail.shareAmount], ["Netto", detail.netAmount], ["Target", detail.targetAmount]].map(([label, value]) => <div key={String(label)} className="rounded-xl border border-slate-200 bg-slate-50 p-3"><dt className="text-[10px] font-bold uppercase tracking-wider text-slate-500">{label}</dt><dd className="mt-1 text-sm font-extrabold text-slate-900">{amount(value as number | null)}</dd></div>)}
           </dl>
           <div className="rounded-xl border border-slate-200 p-4 text-xs text-slate-600"><p><strong>File:</strong> {detail.importFilename ?? "—"}</p><p className="mt-1"><strong>Operator:</strong> {detail.importedBy ?? "—"}</p><p className="mt-1"><strong>Waktu:</strong> {detail.importedAt ? formatUpdatedAt(detail.importedAt) : "—"}</p></div>
           {detail.validationFindings.length > 0 && <div><h3 className="text-xs font-extrabold text-slate-900">Temuan validasi</h3><ul className="mt-2 space-y-2">{detail.validationFindings.map((finding, index) => <li key={finding.findingId ?? index} className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">{finding.message}</li>)}</ul></div>}
+          {selection.regionId && detailQuery.data && (
+            <ReportingNotePanel
+              key={`${selection.regionId}:${selection.period}:${note?.updatedAt ?? "none"}`}
+              regionId={selection.regionId}
+              period={selection.period}
+              note={note}
+              canEdit={canEditNote}
+            />
+          )}
         </div>
       )}
     </aside>
@@ -220,7 +199,7 @@ function AnalyticsFilters({
         <label className="text-xs font-bold text-slate-700">Dari<input type="month" value={from} onChange={(event) => onFromChange(event.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium outline-none focus:border-emerald-500" /></label>
         <label className="text-xs font-bold text-slate-700">Sampai<input type="month" value={to} onChange={(event) => onToChange(event.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium outline-none focus:border-emerald-500" /></label>
         <label className="text-xs font-bold text-slate-700">Peringkat<select value={ranking} onChange={(event) => onRankingChange(event.target.value as AnalyticsRankingCriterion)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium outline-none focus:border-emerald-500"><option value="total">Total</option><option value="monthly_average">Rata-rata bulanan</option><option value="target_achievement">Pencapaian target</option><option value="growth">Pertumbuhan</option><option value="surplus">Surplus</option><option value="deficit">Defisit</option></select></label>
-        <label className="text-xs font-bold text-slate-700">Basis nominal<select value={amountBasis} onChange={(event) => onAmountBasisChange(event.target.value as AnalyticsAmountBasis)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium outline-none focus:border-emerald-500"><option value="gross">Bruto</option><option value="share">Share 15%</option><option value="net">Netto 85%</option></select></label>
+        <label className="text-xs font-bold text-slate-700">Basis nominal<select value={amountBasis} onChange={(event) => onAmountBasisChange(event.target.value as AnalyticsAmountBasis)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium outline-none focus:border-emerald-500"><option value="gross">Bruto</option><option value="share">Bagian provinsi 15%</option><option value="net">Netto 85%</option></select></label>
         <label className="text-xs font-bold text-slate-700">Provinsi<select multiple value={provinceIds} onChange={(event) => onProvinceChange([...event.target.selectedOptions].map((option) => option.value))} className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3 py-1 text-xs font-medium outline-none focus:border-emerald-500" aria-label="Pilih satu atau beberapa provinsi">{provinces.map((province) => <option key={province.id} value={province.id}>{province.name}</option>)}</select></label>
       </div>
     </section>
@@ -229,11 +208,36 @@ function AnalyticsFilters({
 
 export function AnalyticsPage({ period }: AnalyticsPageProps) {
   const analyticsPeriod = normalizeAnalyticsPeriod(period);
-  const [from, setFrom] = useState(analyticsPeriod ?? "");
-  const [to, setTo] = useState(analyticsPeriod ?? "");
-  const [provinceIds, setProvinceIds] = useState<string[]>([]);
-  const [ranking, setRanking] = useState<AnalyticsRankingCriterion>("total");
-  const [amountBasis, setAmountBasis] = useState<AnalyticsAmountBasis>("gross");
+  // Filters live in the URL (`from`, `to`, `prov`, `rank`, `basis`) so reloads and shared links keep them.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const { from, to, provinceIds, ranking, amountBasis } = useMemo(
+    () => parseAnalyticsParams(searchParams, period),
+    [searchParams, period]
+  );
+  // `searchParams` lags one render behind a navigation, so a second change made before
+  // the re-render would build on stale params; chain on the not-yet-rendered value instead.
+  const pendingParamsRef = useRef<URLSearchParams | null>(null);
+  useEffect(() => {
+    pendingParamsRef.current = null;
+  }, [searchParams]);
+  const updateFilters = useCallback(
+    (patch: Partial<AnalyticsParamValues>) => {
+      const current = pendingParamsRef.current ?? searchParams;
+      const next = mergeAnalyticsParams(
+        current,
+        { ...parseAnalyticsParams(current, period), ...patch },
+        analyticsParamDefaults(period)
+      );
+      pendingParamsRef.current = next;
+      setSearchParams(next, { replace: true });
+    },
+    [period, searchParams, setSearchParams]
+  );
+  const setFrom = useCallback((value: string) => updateFilters({ from: value }), [updateFilters]);
+  const setTo = useCallback((value: string) => updateFilters({ to: value }), [updateFilters]);
+  const setProvinceIds = useCallback((value: string[]) => updateFilters({ provinceIds: value }), [updateFilters]);
+  const setRanking = useCallback((value: AnalyticsRankingCriterion) => updateFilters({ ranking: value }), [updateFilters]);
+  const setAmountBasis = useCallback((value: AnalyticsAmountBasis) => updateFilters({ amountBasis: value }), [updateFilters]);
   const [selectedCell, setSelectedCell] = useState<SelectedReportingCell | null>(null);
   const provincesQuery = useRegions({ level: "province" });
   const query = useAnalytics({ period: analyticsPeriod, from: from || undefined, to: to || undefined, provinceIds, ranking, amountBasis });
@@ -262,6 +266,7 @@ export function AnalyticsPage({ period }: AnalyticsPageProps) {
           <span>{formatPeriod(data.period ?? analyticsPeriod)}</span>
           <span aria-hidden="true">•</span>
           <span>{formatUpdatedAt(data.lastUpdated)}</span>
+          <SavedViewsMenu page="analytics" isPublic={publicMode} />
           <Button type="button" variant="outline" size="icon" aria-label="Muat ulang analitik" onClick={() => void query.refetch()}>
             <RefreshCcw className={query.isFetching ? "h-4 w-4 animate-spin" : "h-4 w-4"} aria-hidden="true" />
           </Button>
@@ -282,7 +287,7 @@ export function AnalyticsPage({ period }: AnalyticsPageProps) {
       <RegionComparison topRegions={data.topRegions} bottomRegions={data.bottomRegions} publicMode={publicMode} />
       <ProvinceComparison data={data.provinceComparison} publicMode={publicMode} />
       <YearOverYear data={data.yoyComparison} publicMode={publicMode} />
-      <ReportingMatrix data={data.reportingMatrix} onSelect={setSelectedCell} />
+      <ReportingMatrixTable data={data.reportingMatrix} onSelect={setSelectedCell} />
       <ReportingDetailDrawer selection={selectedCell} publicMode={publicMode} onClose={() => setSelectedCell(null)} />
     </div>
   );

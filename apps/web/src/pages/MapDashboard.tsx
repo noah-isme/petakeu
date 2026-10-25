@@ -7,69 +7,41 @@ import { RegionDetailPanel } from "../components/RegionDetailPanel";
 import { PeriodSelector } from "../components/filters/PeriodSelector";
 import { MapModeToggle } from "../components/filters/MapModeToggle";
 import { LeftSidebar } from "../components/LeftSidebar";
+import { SortableHeader } from "../components/ui/SortableHeader";
 import { useChoropleth } from "../hooks/useChoropleth";
+import { useFiscalRanking, useLeague, useRegionRiskDetail, useSurplusDeficit, useWatchlist } from "../hooks/useMapPanels";
 import { useRegionSummary } from "../hooks/useRegionSummary";
 import { apiClient } from "../api/client";
 import { appConfig } from "../config/app";
-import { buildUrl } from "../config/api";
+import { sortRows, useSortState } from "../lib/table";
+import { LEAGUE_TIER_LABELS, RISK_CATEGORY_LABELS } from "../lib/labels";
 import { ChoroplethResponse } from "../types/geo";
 import { RegionSummary } from "../types/region";
 
-async function fetchJson<T>(input: RequestInfo | URL, init?: RequestInit): Promise<T> {
-  const response = await fetch(input, init);
-  if (!response.ok) {
-    const text = await response.text();
-    throw new Error(text || `Request failed with status ${response.status}`);
-  }
-  return response.json() as Promise<T>;
+import type { FiscalRankingItem, LeagueItem } from "../types/fiscal";
+
+type RankingSortKey = "rank" | "name" | "target" | "realization" | "percentage" | "yoy";
+type LeagueSortKey = "rank" | "name" | "score";
+
+function rankingSortValue(item: FiscalRankingItem, key: RankingSortKey) {
+  if (key === "name") return item.regionName;
+  return item[key];
 }
 
-interface RankingItem {
-  regionId: string;
-  regionName: string;
-  target: number;
-  realization: number;
-  percentage: number;
-  yoy: number;
-  rank: number;
+function leagueSortValue(item: LeagueItem, key: LeagueSortKey) {
+  if (key === "name") return item.regionName;
+  return item[key];
 }
 
-interface SurplusDeficitItem {
-  regionId: string;
-  regionName: string;
-  surplus: number;
-  deficit: number;
-  ytd: number;
-}
-
-interface LeagueItem {
-  regionId: string;
-  regionName: string;
-  score: number;
-  tier: "gold" | "silver" | "bronze";
-  rank: number;
-  badges: string[];
-}
-
-interface WatchlistItem {
-  regionId: string;
-  regionName: string;
-  irf: number;
-  category: "red" | "orange" | "green";
-  topReason: string;
-}
-
-interface RegionDetail {
-  regionId: string;
-  regionName: string;
-  irf: number;
-  category: "red" | "orange" | "green";
-  reasons: string[];
-  projection: {
-    target: number[];
-    realization: number[];
-    kas: number[];
-  };
+function TabError({ onRetry }: { onRetry: () => void }) {
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800" role="alert">
+      <span>Gagal memuat data.</span>
+      <button type="button" onClick={onRetry} className="rounded-full border border-red-300 bg-white px-3 py-1 text-xs font-bold hover:bg-red-100">
+        Coba lagi
+      </button>
+    </div>
+  );
 }
 
 type TabType = "overview" | "fiscal" | "rankfin" | "defisitwatch";
@@ -84,18 +56,33 @@ export function MapDashboard() {
   const [reportPending, setReportPending] = useState(false);
   const [activeTab, setActiveTab] = useState<TabType>("overview");
 
-  // Fiscal data
-  const [ranking, setRanking] = useState<RankingItem[]>([]);
-  const [surplusDeficit, setSurplusDeficit] = useState<SurplusDeficitItem[]>([]);
+  // Tab data: each query runs only while its tab is open (as the old per-tab fetch did).
+  const rankingQuery = useFiscalRanking({ period, top: 20 }, { enabled: activeTab === "fiscal" });
+  const surplusQuery = useSurplusDeficit(period, { enabled: activeTab === "fiscal" });
+  const leagueQuery = useLeague(period, { enabled: activeTab === "rankfin" });
+  const watchlistQuery = useWatchlist(period, { enabled: activeTab === "defisitwatch" });
+  const [selectedRiskRegionId, setSelectedRiskRegionId] = useState<string | null>(null);
+  const riskDetailQuery = useRegionRiskDetail(selectedRiskRegionId, period);
 
-  // RankFin data
-  const [league, setLeague] = useState<LeagueItem[]>([]);
+  const ranking = useMemo(() => rankingQuery.data ?? [], [rankingQuery.data]);
+  const surplusDeficit = surplusQuery.data ?? [];
+  const league = useMemo(() => leagueQuery.data ?? [], [leagueQuery.data]);
+  const watchlist = watchlistQuery.data ?? [];
+  const selectedRegion = riskDetailQuery.data ?? null;
 
-  // DefisitWatch data
-  const [watchlist, setWatchlist] = useState<WatchlistItem[]>([]);
-  const [selectedRegion, setSelectedRegion] = useState<RegionDetail | null>(null);
+  const fiscalLoading = rankingQuery.isLoading || surplusQuery.isLoading;
+  const fiscalError = rankingQuery.isError || surplusQuery.isError;
 
-  const [loading, setLoading] = useState(false);
+  const { sort: rankingSort, toggleSort: toggleRankingSort } = useSortState<RankingSortKey>();
+  const sortedRanking = useMemo(
+    () => sortRows(ranking.slice(0, 10), rankingSort.key, rankingSort.dir, rankingSortValue),
+    [ranking, rankingSort.key, rankingSort.dir]
+  );
+  const { sort: leagueSort, toggleSort: toggleLeagueSort } = useSortState<LeagueSortKey>();
+  const sortedLeague = useMemo(
+    () => sortRows(league, leagueSort.key, leagueSort.dir, leagueSortValue),
+    [league, leagueSort.key, leagueSort.dir]
+  );
 
   const queryClient = useQueryClient();
   const { publicMode } = appConfig;
@@ -123,50 +110,6 @@ export function MapDashboard() {
       setSelectedRegionId((choropleth as ChoroplethResponse).features[0].properties.regionId);
     }
   }, [choropleth, selectedRegionId]);
-
-  useEffect(() => {
-    const fetchDataForTab = async (tab: TabType) => {
-      if (tab === "overview") return;
-
-      setLoading(true);
-      try {
-        if (tab === "fiscal") {
-          const rankingUrl = buildUrl(`/rank?jenis=pendapatan&period=${period}&top=20`);
-          const surplusUrl = buildUrl(`/surplus-defisit?periode=${period}`);
-          const [rankingRes, surplusRes] = await Promise.all([
-            fetchJson<{ data: RankingItem[] }>(rankingUrl),
-            fetchJson<{ data: SurplusDeficitItem[] }>(surplusUrl)
-          ]);
-          setRanking(rankingRes.data);
-          setSurplusDeficit(surplusRes.data);
-        } else if (tab === "rankfin") {
-          const leagueUrl = buildUrl(`/rankfin/league?periode=${period}`);
-          const res = await fetchJson<{ data: LeagueItem[] }>(leagueUrl);
-          setLeague(res.data);
-        } else if (tab === "defisitwatch") {
-          const watchlistUrl = buildUrl(`/defisitwatch/watchlist?periode=${period}`);
-          const res = await fetchJson<{ data: WatchlistItem[] }>(watchlistUrl);
-          setWatchlist(res.data);
-        }
-      } catch (error) {
-        console.error("Failed to fetch data", error);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchDataForTab(activeTab);
-  }, [period, activeTab]);
-
-  const fetchRegionDetail = async (regionId: string) => {
-    try {
-      const detailUrl = buildUrl(`/defisitwatch/daerah/${regionId}/penjelasan`);
-      const res = await fetchJson<{ data: RegionDetail }>(detailUrl);
-      setSelectedRegion(res.data);
-    } catch (error) {
-      console.error("Failed to fetch region detail", error);
-    }
-  };
 
   const legendStops = useMemo(() => (choropleth as ChoroplethResponse)?.metadata?.legend ?? [], [choropleth]);
   const selectedFeature = (choropleth as ChoroplethResponse)?.features?.find((feature) => feature.properties.regionId === selectedRegionId);
@@ -203,20 +146,14 @@ export function MapDashboard() {
     return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR' }).format(amount);
   };
 
-  const getCategoryText = (category: string) => {
-    switch (category) {
-      case "red": return "Merah";
-      case "orange": return "Orange";
-      case "green": return "Hijau";
-      default: return "Unknown";
-    }
-  };
+  const getCategoryText = (category: string) =>
+    RISK_CATEGORY_LABELS[category as keyof typeof RISK_CATEGORY_LABELS] ?? "—";
 
   const sidebarItems = [
     { id: "overview" as TabType, label: "Peta Keuangan", description: "Visualisasi Setoran", icon: "map" },
-    { id: "fiscal" as TabType, label: "Dashboard Keuangan", description: "KPI & Ranking", icon: "chart" },
+    { id: "fiscal" as TabType, label: "Dasbor Keuangan", description: "KPI & Peringkat", icon: "chart" },
     { id: "rankfin" as TabType, label: "RankFin", description: "Gamifikasi Kinerja", icon: "trophy" },
-    { id: "defisitwatch" as TabType, label: "DefisitWatch", description: "Early Warning", icon: "alert" }
+    { id: "defisitwatch" as TabType, label: "DefisitWatch", description: "Peringatan Dini", icon: "alert" }
   ];
 
   return (
@@ -302,11 +239,13 @@ export function MapDashboard() {
             {/* Fiscal Tab */}
             {activeTab === "fiscal" && (
               <div className="space-y-6">
-                {loading ? (
+                {fiscalLoading ? (
                   <div className="text-center py-8">
                     <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto"></div>
                     <p className="mt-4 text-gray-600">Memuat data...</p>
                   </div>
+                ) : fiscalError ? (
+                  <TabError onRetry={() => { void rankingQuery.refetch(); void surplusQuery.refetch(); }} />
                 ) : (
                   <>
                     {/* KPI Cards */}
@@ -375,21 +314,21 @@ export function MapDashboard() {
 
                       {/* Ranking Table */}
                       <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
-                        <h2 className="text-xl font-semibold mb-4 text-gray-900">Ranking Penerimaan</h2>
+                        <h2 className="text-xl font-semibold mb-4 text-gray-900">Peringkat Penerimaan</h2>
                         <div className="overflow-x-auto">
                           <table className="min-w-full table-auto">
                             <thead>
                               <tr className="bg-gray-50">
-                                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Rank</th>
-                                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Daerah</th>
-                                <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Target</th>
-                                <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Realisasi</th>
-                                <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">% Capai</th>
-                                <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">YoY %</th>
+                                <SortableHeader label="Peringkat" sortKey="rank" sort={rankingSort} onSort={toggleRankingSort} className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" />
+                                <SortableHeader label="Daerah" sortKey="name" sort={rankingSort} onSort={toggleRankingSort} className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" />
+                                <SortableHeader label="Target" sortKey="target" sort={rankingSort} onSort={toggleRankingSort} firstDir="desc" align="right" className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider" />
+                                <SortableHeader label="Realisasi" sortKey="realization" sort={rankingSort} onSort={toggleRankingSort} firstDir="desc" align="right" className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider" />
+                                <SortableHeader label="% Capai" sortKey="percentage" sort={rankingSort} onSort={toggleRankingSort} firstDir="desc" align="right" className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider" />
+                                <SortableHeader label="YoY %" sortKey="yoy" sort={rankingSort} onSort={toggleRankingSort} firstDir="desc" align="right" className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider" />
                               </tr>
                             </thead>
                             <tbody className="bg-white divide-y divide-gray-200">
-                              {ranking.slice(0, 10).map((item) => (
+                              {sortedRanking.map((item) => (
                                 <tr key={item.regionId} className="hover:bg-gray-50">
                                   <td className="px-4 py-4 whitespace-nowrap">
                                     <div className="flex items-center">
@@ -434,11 +373,13 @@ export function MapDashboard() {
             {/* RankFin Tab */}
             {activeTab === "rankfin" && (
               <div className="space-y-6">
-                {loading ? (
+                {leagueQuery.isLoading ? (
                   <div className="text-center py-8">
                     <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto"></div>
                     <p className="mt-4 text-gray-600">Memuat data...</p>
                   </div>
+                ) : leagueQuery.isError ? (
+                  <TabError onRetry={() => void leagueQuery.refetch()} />
                 ) : (
                   <>
                     {/* League Tiers */}
@@ -452,7 +393,7 @@ export function MapDashboard() {
                             </svg>
                           </div>
                           <div>
-                            <h2 className="text-xl font-bold text-gray-900">Gold League</h2>
+                            <h2 className="text-xl font-bold text-gray-900">Liga Emas</h2>
                             <p className="text-sm text-gray-600">Prestasi Tertinggi</p>
                           </div>
                         </div>
@@ -480,7 +421,7 @@ export function MapDashboard() {
                             </svg>
                           </div>
                           <div>
-                            <h2 className="text-xl font-bold text-gray-900">Silver League</h2>
+                            <h2 className="text-xl font-bold text-gray-900">Liga Perak</h2>
                             <p className="text-sm text-gray-600">Prestasi Baik</p>
                           </div>
                         </div>
@@ -508,7 +449,7 @@ export function MapDashboard() {
                             </svg>
                           </div>
                           <div>
-                            <h2 className="text-xl font-bold text-gray-900">Bronze League</h2>
+                            <h2 className="text-xl font-bold text-gray-900">Liga Perunggu</h2>
                             <p className="text-sm text-gray-600">Perlu Perbaikan</p>
                           </div>
                         </div>
@@ -530,20 +471,20 @@ export function MapDashboard() {
 
                     {/* Full Ranking Table */}
                     <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
-                      <h2 className="text-xl font-bold mb-4 text-gray-900">Ranking Lengkap</h2>
+                      <h2 className="text-xl font-bold mb-4 text-gray-900">Peringkat Lengkap</h2>
                       <div className="overflow-x-auto">
                         <table className="min-w-full table-auto">
                           <thead>
                             <tr className="bg-gray-50">
-                              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Rank</th>
-                              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Daerah</th>
-                              <th className="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">Tier</th>
-                              <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Score</th>
-                              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Badges</th>
+                              <SortableHeader label="Peringkat" sortKey="rank" sort={leagueSort} onSort={toggleLeagueSort} className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" />
+                              <SortableHeader label="Daerah" sortKey="name" sort={leagueSort} onSort={toggleLeagueSort} className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" />
+                              <th className="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">Tingkat</th>
+                              <SortableHeader label="Skor" sortKey="score" sort={leagueSort} onSort={toggleLeagueSort} firstDir="desc" align="right" className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider" />
+                              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Lencana</th>
                             </tr>
                           </thead>
                           <tbody className="bg-white divide-y divide-gray-200">
-                            {league.map((item) => (
+                            {sortedLeague.map((item) => (
                               <tr key={item.regionId} className="hover:bg-gray-50">
                                 <td className="px-4 py-4 whitespace-nowrap">
                                   <div className="flex items-center">
@@ -568,7 +509,7 @@ export function MapDashboard() {
                                       item.tier === 'silver' ? 'bg-gray-400' :
                                       'bg-orange-400'
                                     }`}></span>
-                                    {item.tier.charAt(0).toUpperCase() + item.tier.slice(1)}
+                                    {LEAGUE_TIER_LABELS[item.tier] ?? "—"}
                                   </span>
                                 </td>
                                 <td className="px-4 py-4 whitespace-nowrap text-sm text-right font-medium text-gray-900">{item.score}</td>
@@ -596,7 +537,7 @@ export function MapDashboard() {
                         <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.367 2.684 3 3 0 00-5.367-2.684z" />
                         </svg>
-                        Bagikan Ranking
+                        Bagikan Peringkat
                       </button>
                     </div>
                   </>
@@ -607,11 +548,13 @@ export function MapDashboard() {
             {/* DefisitWatch Tab */}
             {activeTab === "defisitwatch" && (
               <div className="space-y-6">
-                {loading ? (
+                {watchlistQuery.isLoading ? (
                   <div className="text-center py-8">
                     <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto"></div>
                     <p className="mt-4 text-gray-600">Memuat data...</p>
                   </div>
+                ) : watchlistQuery.isError ? (
+                  <TabError onRetry={() => void watchlistQuery.refetch()} />
                 ) : (
                   <>
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -624,7 +567,7 @@ export function MapDashboard() {
                             </svg>
                           </div>
                           <div>
-                            <h2 className="text-xl font-bold text-gray-900">Watchlist Risiko</h2>
+                            <h2 className="text-xl font-bold text-gray-900">Daftar Pantau Risiko</h2>
                             <p className="text-sm text-gray-600">Daerah dengan potensi defisit</p>
                           </div>
                         </div>
@@ -634,7 +577,7 @@ export function MapDashboard() {
                               key={item.regionId}
                               className="p-4 border rounded-lg cursor-pointer hover:bg-gray-50 transition-colors duration-200 border-l-4"
                               style={{ borderLeftColor: item.category === 'red' ? '#ef4444' : item.category === 'orange' ? '#f97316' : '#22c55e' }}
-                              onClick={() => fetchRegionDetail(item.regionId)}
+                              onClick={() => setSelectedRiskRegionId(item.regionId)}
                             >
                               <div className="flex items-center justify-between mb-2">
                                 <h3 className="font-semibold text-gray-900">{item.regionName}</h3>
@@ -682,7 +625,7 @@ export function MapDashboard() {
                             <div className="space-y-4 mb-6">
                               <div className="grid grid-cols-2 gap-4">
                                 <div className="bg-gray-50 p-4 rounded-lg">
-                                  <div className="text-sm text-gray-600">IRF Score</div>
+                                  <div className="text-sm text-gray-600">Skor IRF</div>
                                   <div className="text-2xl font-bold text-gray-900">{selectedRegion.irf}</div>
                                 </div>
                                 <div className="bg-gray-50 p-4 rounded-lg">
@@ -737,6 +680,10 @@ export function MapDashboard() {
                               Kirim Peringatan
                             </button>
                           </>
+                        ) : selectedRiskRegionId && riskDetailQuery.isError ? (
+                          <TabError onRetry={() => void riskDetailQuery.refetch()} />
+                        ) : selectedRiskRegionId && riskDetailQuery.isLoading ? (
+                          <p className="py-12 text-center text-sm text-gray-500" role="status">Memuat detail risiko…</p>
                         ) : (
                           <div className="h-full flex items-center justify-center py-12">
                             <div className="text-center">
@@ -744,7 +691,7 @@ export function MapDashboard() {
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                               </svg>
                               <h3 className="text-lg font-medium text-gray-900 mb-2">Pilih Daerah</h3>
-                              <p className="text-gray-500">Klik daerah dari watchlist untuk melihat detail risiko</p>
+                              <p className="text-gray-500">Klik daerah dari daftar pantau untuk melihat detail risiko</p>
                             </div>
                           </div>
                         )}
@@ -760,7 +707,7 @@ export function MapDashboard() {
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-5 5v-5z" />
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4.914 4.914L9 9m0 0l-5 5h5V9z" />
                         </svg>
-                        Test Kirim Alert
+                        Uji Kirim Peringatan
                       </button>
                     </div>
                   </>

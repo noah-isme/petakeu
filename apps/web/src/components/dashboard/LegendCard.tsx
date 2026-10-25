@@ -6,6 +6,8 @@ export interface LegendItem {
   label: string;
   color: string;
   range?: [number, number];
+  /** Server quantile class this item represents (choropleth `classIndex`). */
+  classIndex?: number;
 }
 
 interface LegendCardProps {

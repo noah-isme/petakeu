@@ -88,7 +88,7 @@ const StatCard = React.forwardRef<HTMLDivElement, StatCardProps>(
                 </svg>
                 {Math.abs(trend.value)}%
               </span>
-              <span className="ml-2 text-sm text-gray-500">vs last period</span>
+              <span className="ml-2 text-sm text-gray-500">vs periode sebelumnya</span>
             </div>
           )}
         </div>

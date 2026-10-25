@@ -4,7 +4,7 @@ import path from "path";
 const SCREENSHOT_DIR = path.resolve(process.cwd(), "e2e-screenshots");
 
 test.describe("Reports Summary & About Documentation Features", () => {
-  test("should render Reports Summary with metrics cards and recharts trend", async ({ page }, testInfo) => {
+  test("should render Reports Summary with API-driven metric cards", async ({ page }, testInfo) => {
     await page.goto("/");
     await page.waitForLoadState("networkidle");
 
@@ -15,6 +15,9 @@ test.describe("Reports Summary & About Documentation Features", () => {
     // Verify key metrics cards
     await expect(page.getByText("Total Wilayah")).toBeVisible();
     await expect(page.getByText("Total Nominal")).toBeVisible();
+    await expect(page.getByText("Agregasi dari data unggahan terkonfirmasi", { exact: false })).toBeVisible();
+    // The hardcoded province breakdown is gone.
+    await expect(page.getByText("3.340.000.000", { exact: false })).toHaveCount(0);
 
     // Take high-resolution screenshot of Reports Summary
     const screenshotPath = path.join(SCREENSHOT_DIR, `12-reports-summary-cards-and-chart-${testInfo.project.name}.png`);
@@ -30,7 +33,11 @@ test.describe("Reports Summary & About Documentation Features", () => {
     await aboutBtn.click();
 
     // Verify system architecture items
-    await expect(page.getByText("Enterprise Platform").first()).toBeVisible();
+    await expect(page.getByText("Platform Internal").first()).toBeVisible();
+    await expect(page.getByText("perhitungan potongan wajib 15% dari data unggahan terkonfirmasi", { exact: false })).toBeVisible();
+    // No fabricated telemetry card (there is no API for these figures).
+    await expect(page.getByText("Status Performa & Infrastruktur Telemetri")).toHaveCount(0);
+    await expect(page.getByText("24 ms")).toHaveCount(0);
 
     // Take screenshot of About documentation
     const screenshotPath = path.join(SCREENSHOT_DIR, `13-about-system-documentation-${testInfo.project.name}.png`);

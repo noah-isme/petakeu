@@ -1,3 +1,5 @@
+import { formatCurrency, formatCurrencyCompact } from "../../lib/format";
+
 import type { AnalyticsOverview } from "../../types/analytics";
 
 const idrFormatter = new Intl.NumberFormat("id-ID", {
@@ -15,6 +17,19 @@ export function formatAmount(value: number | null, publicMode = false): string {
   if (publicMode) return "Data terbatas";
   if (value === null || !Number.isFinite(value)) return "—";
   return idrFormatter.format(value);
+}
+
+/** Table variant of `formatAmount`: full rupiah ("Rp 16.840.000"), "Data terbatas" for public. */
+export function formatAmountFull(value: number | null | undefined, publicMode = false): string {
+  if (publicMode) return "Data terbatas";
+  if (value === null || value === undefined || !Number.isFinite(value)) return "—";
+  return formatCurrency(value);
+}
+
+/** Card variant of `formatAmount`: short rupiah ("Rp 16,8 M"), "Data terbatas" for public. */
+export function formatAmountCompact(value: number | null | undefined, publicMode = false): string {
+  if (publicMode) return "Data terbatas";
+  return formatCurrencyCompact(value);
 }
 
 export function formatNumber(value: number | null): string {

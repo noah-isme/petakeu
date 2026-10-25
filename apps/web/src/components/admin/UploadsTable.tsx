@@ -1,3 +1,5 @@
+import { UPLOAD_STATUS_LABELS } from "../../lib/labels";
+
 import type { UploadRecord } from "../../types/upload";
 
 interface UploadsTableProps {
@@ -16,12 +18,12 @@ export function UploadsTable({ uploads }: UploadsTableProps) {
           <th>Nama File</th>
           <th>ID Unggahan</th>
           <th>Status</th>
-          <th>Error</th>
+          <th>Kesalahan</th>
           <th>Dibuat</th>
           <th>Ringkasan</th>
           <th>File</th>
           <th>Hash</th>
-          <th>Detail Error</th>
+          <th>Detail Kesalahan</th>
         </tr>
       </thead>
       <tbody>
@@ -30,7 +32,7 @@ export function UploadsTable({ uploads }: UploadsTableProps) {
             <td>{upload.filename}</td>
             <td>{upload.uploadId}</td>
             <td>
-              <span className={`status-pill status-${upload.status}`}>{upload.status}</span>
+              <span className={`status-pill status-${upload.status}`}>{UPLOAD_STATUS_LABELS[upload.status] ?? "—"}</span>
             </td>
             <td>{upload.errorCount}</td>
             <td>{new Date(upload.createdAt).toLocaleString("id-ID")}</td>

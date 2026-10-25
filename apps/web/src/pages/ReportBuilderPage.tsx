@@ -10,23 +10,23 @@ interface ReportSection {
 }
 
 const AVAILABLE_SECTIONS: { type: SectionType; label: string }[] = [
-  { type: "executive-summary", label: "Executive Summary" },
-  { type: "heatmap-snapshot", label: "Heatmap Snapshot" },
-  { type: "top-10-rank", label: "Top 10 Rank" },
-  { type: "fiscal-gap-analysis", label: "Fiscal Gap Analysis" },
-  { type: "custom-text", label: "Custom Text Block" },
+  { type: "executive-summary", label: "Ringkasan Eksekutif" },
+  { type: "heatmap-snapshot", label: "Cuplikan Peta Panas" },
+  { type: "top-10-rank", label: "10 Peringkat Teratas" },
+  { type: "fiscal-gap-analysis", label: "Analisis Kesenjangan Fiskal" },
+  { type: "custom-text", label: "Blok Teks Bebas" },
 ];
 
 export function ReportBuilderPage() {
   const [sections, setSections] = useState<ReportSection[]>([
-    { id: "1", type: "executive-summary", title: "Executive Summary" },
-    { id: "2", type: "heatmap-snapshot", title: "Heatmap Snapshot" },
+    { id: "1", type: "executive-summary", title: "Ringkasan Eksekutif" },
+    { id: "2", type: "heatmap-snapshot", title: "Cuplikan Peta Panas" },
   ]);
 
   const [settings, setSettings] = useState({
     instansiName: "Kementerian Keuangan",
-    pejabatName: "John Doe",
-    pejabatNIP: "198001012005011001",
+    pejabatName: "",
+    pejabatNIP: "",
     includeAnnexes: true,
   });
 
@@ -74,10 +74,10 @@ export function ReportBuilderPage() {
           <div>
             <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
               <LayoutTemplate className="h-6 w-6 text-emerald-600" />
-              Report Template Builder
+              Penyusun Templat Laporan
             </h1>
             <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-              Desain template laporan resmi dengan modul visualisasi.
+              Rancang templat laporan resmi dengan modul visualisasi.
             </p>
           </div>
           <div className="flex items-center gap-3">
@@ -92,7 +92,7 @@ export function ReportBuilderPage() {
                 }`}
               >
                 <Layout className="h-4 w-4" />
-                Builder
+                Penyusun
               </button>
               <button
                 type="button"
@@ -104,7 +104,7 @@ export function ReportBuilderPage() {
                 }`}
               >
                 <Eye className="h-4 w-4" />
-                Preview
+                Pratinjau
               </button>
             </div>
             <button
@@ -113,7 +113,7 @@ export function ReportBuilderPage() {
               className="flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-emerald-700"
             >
               <Save className="h-4 w-4" />
-              Simpan Template
+              Simpan Templat
             </button>
           </div>
         </header>
@@ -172,7 +172,7 @@ export function ReportBuilderPage() {
                       className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-600 dark:border-slate-700 dark:bg-slate-800"
                     />
                     <label htmlFor="annex-check" className="text-sm font-medium text-slate-700 dark:text-slate-300">
-                      Sertakan Lampiran (Annex)
+                      Sertakan Lampiran
                     </label>
                   </div>
                 </div>
@@ -308,15 +308,15 @@ export function ReportBuilderPage() {
               <div className="mt-16 pt-8 flex justify-end">
                 <div className="text-center w-64">
                   <p className="mb-20 text-sm">Jakarta, {new Date().toLocaleDateString('id-ID')}</p>
-                  <p className="font-bold underline text-sm">{settings.pejabatName}</p>
-                  <p className="text-sm mt-1">NIP. {settings.pejabatNIP}</p>
+                  <p className="font-bold underline text-sm">{settings.pejabatName.trim() || "—"}</p>
+                  <p className="text-sm mt-1">NIP. {settings.pejabatNIP.trim() || "—"}</p>
                 </div>
               </div>
 
               {/* Annex */}
               {settings.includeAnnexes && (
                 <div className="mt-8 pt-4 border-t border-dashed border-slate-300 text-xs text-slate-500">
-                  <p>* Lampiran (Annex) akan digenerate secara otomatis pada halaman terpisah.</p>
+                  <p>* Lampiran akan dibuat otomatis pada halaman terpisah.</p>
                 </div>
               )}
             </div>
@@ -328,7 +328,7 @@ export function ReportBuilderPage() {
       {showToast && (
         <div className="fixed bottom-6 right-6 flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-3 text-sm font-medium text-white shadow-lg animate-in slide-in-from-bottom-4">
           <Check className="h-5 w-5" />
-          Template laporan berhasil disimpan.
+          Templat laporan berhasil disimpan.
         </div>
       )}
     </main>

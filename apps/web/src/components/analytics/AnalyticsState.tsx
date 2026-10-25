@@ -76,7 +76,7 @@ export function AnalyticsEmptyState({ publicMode = false }: { publicMode?: boole
       <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-slate-500">
         {publicMode
           ? "Periode ini belum memiliki data agregat yang dapat ditampilkan untuk akses publik."
-          : "Belum ada hasil laporan untuk periode yang dipilih. Dashboard tidak menggunakan nilai pengganti."}
+          : "Belum ada hasil laporan untuk periode yang dipilih. Dasbor tidak menggunakan nilai pengganti."}
       </p>
     </div>
   );

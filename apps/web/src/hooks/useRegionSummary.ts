@@ -13,7 +13,7 @@ export function useRegionSummary({ regionId, ...range }: UseRegionSummaryParams,
     queryKey: ["region-summary", regionId, range.from ?? null, range.to ?? null],
     queryFn: () => {
       if (!regionId) {
-        return Promise.reject(new Error("Missing regionId"));
+        return Promise.reject(new Error("Wilayah belum dipilih"));
       }
       return apiClient.getRegionSummary(regionId, range);
     },

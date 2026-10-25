@@ -48,7 +48,7 @@ describe("AuditLogInspector", () => {
     expect(screen.getByText("report.requested")).toBeInTheDocument();
     expect(screen.getByText("admin-1")).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText("Event"), { target: { value: "upload.created" } });
+    fireEvent.change(screen.getByLabelText("Peristiwa"), { target: { value: "upload.created" } });
     fireEvent.click(screen.getByRole("button", { name: "Terapkan filter" }));
 
     expect(mockedUseAuditLogs).toHaveBeenLastCalledWith(

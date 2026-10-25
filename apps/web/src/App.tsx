@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 
 import { CommandPalette } from "./components/CommandPalette";
@@ -6,130 +6,26 @@ import { useTheme } from "./hooks/useTheme";
 import { AppLayout } from "./layouts/AppLayout";
 import { Sidebar, type SidebarItem } from "./components/dashboard/Sidebar";
 import { Topbar } from "./components/dashboard/Topbar";
-import { type LegendItem } from "./components/dashboard/LegendCard";
 import { ToastContainer, type ToastKind, type ToastMessage } from "./components/dashboard/ToastContainer";
-import { MapPage, type MapStatus, type RegionStat } from "./pages/MapPage";
-import { UploadPage } from "./pages/UploadPage";
-import { ReportsPage } from "./pages/ReportsPage";
-import { AnalyticsPage } from "./pages/AnalyticsPage";
-import { AboutPage } from "./pages/AboutPage";
-import { ReportBuilderPage } from "./pages/ReportBuilderPage";
-import { AuditLogInspector } from "./components/admin/AuditLogInspector";
-import { BASE_REGIONS } from "./data/regions";
-import { formatCurrency } from "./lib/format";
+import { MapRoute } from "./pages/MapRoute";
+import { PageSkeleton } from "./components/dashboard/PageSkeleton";
+import { normalizeAnalyticsPeriod } from "./components/analytics/analytics-utils";
+import { appConfig } from "./config/app";
+import { usePeriods } from "./hooks/usePeriods";
 import { useAdminAccess, type UserRole } from "./lib/auth";
 import { APP_ROUTES, canAccessRoute, getRouteByKey, getRouteByPath, type AppRouteDefinition, type AppRouteKey } from "./config/routes";
 
-import type { FeatureCollection } from "geojson";
-
-const MAP_PALETTE = ["#0f4c5c", "#10b981", "#06b6d4", "#f59e0b"] as const;
-
-const PERIOD_DATA: Record<
-  string,
-  |
-    { status: "success"; values: Record<string, number> }
-  | { status: Exclude<MapStatus, "success">; values?: undefined }
-> = {
-  "2024-Q3": {
-    status: "success",
-    values: {
-      "DKI Jakarta": 2150000000,
-      Banten: 1450000000,
-      "Jawa Barat": 3125000000,
-      "Jawa Tengah": 2540000000,
-      "DI Yogyakarta": 980000000,
-      "Jawa Timur": 3340000000,
-      Bali: 1890000000,
-      Lampung: 1240000000
-    }
-  },
-  "2024-Q2": {
-    status: "success",
-    values: {
-      "DKI Jakarta": 1980000000,
-      Banten: 1310000000,
-      "Jawa Barat": 2860000000,
-      "Jawa Tengah": 2400000000,
-      "DI Yogyakarta": 890000000,
-      "Jawa Timur": 3180000000,
-      Bali: 1720000000,
-      Lampung: 1150000000
-    }
-  },
-  "2024-Q1": {
-    status: "success",
-    values: {
-      "DKI Jakarta": 1750000000,
-      Banten: 1120000000,
-      "Jawa Barat": 2600000000,
-      "Jawa Tengah": 2200000000,
-      "DI Yogyakarta": 820000000,
-      "Jawa Timur": 3050000000,
-      Bali: 1550000000,
-      Lampung: 1050000000
-    }
-  },
-  "2023-Q4": {
-    status: "empty"
-  },
-  "2023-Q3": {
-    status: "error"
-  }
-};
-
-const PERIOD_OPTIONS = Object.keys(PERIOD_DATA);
-
-function buildFeatureCollection(values: Record<string, number>): FeatureCollection {
-  return {
-    type: "FeatureCollection",
-    features: BASE_REGIONS.map((region) => ({
-      type: "Feature",
-      properties: {
-        name: region.name,
-        value: values[region.name] ?? 0
-      },
-      geometry: {
-        type: "Polygon",
-        coordinates: [region.coordinates]
-      }
-    }))
-  };
-}
-
-function getQuantile(values: number[], quantile: number) {
-  if (!values.length) return 0;
-  const sorted = [...values].sort((a, b) => a - b);
-  const pos = (sorted.length - 1) * quantile;
-  const base = Math.floor(pos);
-  const rest = pos - base;
-  if (sorted[base + 1] !== undefined) {
-    return sorted[base] + rest * (sorted[base + 1] - sorted[base]);
-  }
-  return sorted[base];
-}
-
-function buildLegend(featureCollection: FeatureCollection): LegendItem[] {
-  const values = featureCollection.features.map((feature) => (feature.properties?.value as number) ?? 0);
-  if (!values.length) return [];
-  const min = Math.min(...values);
-  const q25 = getQuantile(values, 0.25);
-  const q50 = getQuantile(values, 0.5);
-  const q75 = getQuantile(values, 0.75);
-  const max = Math.max(...values);
-
-  const ranges: [number, number][] = [
-    [min, q25],
-    [q25, q50],
-    [q50, q75],
-    [q75, max]
-  ];
-
-  return ranges.map((range, index) => ({
-    label: `${formatCurrency(range[0])} - ${formatCurrency(range[1])}`,
-    color: MAP_PALETTE[index] ?? MAP_PALETTE[MAP_PALETTE.length - 1],
-    range
-  }));
-}
+// Route-level code-splitting: `/map` (MapRoute) stays eager as the landing route;
+// every other page is its own chunk, loaded on first navigation.
+const AnalyticsPage = lazy(() => import("./pages/AnalyticsPage").then((m) => ({ default: m.AnalyticsPage })));
+const ReportsPage = lazy(() => import("./pages/ReportsPage").then((m) => ({ default: m.ReportsPage })));
+const UploadPage = lazy(() => import("./pages/UploadPage").then((m) => ({ default: m.UploadPage })));
+const AboutPage = lazy(() => import("./pages/AboutPage").then((m) => ({ default: m.AboutPage })));
+const ReportBuilderPage = lazy(() => import("./pages/ReportBuilderPage").then((m) => ({ default: m.ReportBuilderPage })));
+const AuditLogInspector = lazy(() => import("./components/admin/AuditLogInspector").then((m) => ({ default: m.AuditLogInspector })));
+const ApprovalsPage = lazy(() => import("./pages/admin/ApprovalsPage").then((m) => ({ default: m.ApprovalsPage })));
+const TargetsPage = lazy(() => import("./pages/admin/TargetsPage").then((m) => ({ default: m.TargetsPage })));
+const RegionScopesPage = lazy(() => import("./pages/admin/RegionScopesPage").then((m) => ({ default: m.RegionScopesPage })));
 
 interface RouteGateProps {
   route: AppRouteDefinition;
@@ -160,6 +56,23 @@ function RouteGate({ route, role, children }: RouteGateProps) {
   return canAccessRoute(role, route) ? <>{children}</> : <ForbiddenRoute route={route} />;
 }
 
+function PeriodsPendingShell({ failed, onRetry }: { failed: boolean; onRetry: () => void }) {
+  return (
+    <section className="flex min-h-[240px] flex-col items-center justify-center gap-3 rounded-3xl border border-slate-100 bg-white p-8 text-center shadow-sm" aria-live="polite">
+      {failed ? (
+        <>
+          <p className="text-sm font-bold text-rose-600">Gagal memuat daftar periode.</p>
+          <button type="button" onClick={onRetry} className="rounded-full bg-rose-600 px-4 py-1.5 text-xs font-bold text-white hover:bg-rose-500">
+            Coba lagi
+          </button>
+        </>
+      ) : (
+        <p className="text-sm font-semibold text-slate-500">Memuat daftar periode…</p>
+      )}
+    </section>
+  );
+}
+
 function RootRedirect() {
   const location = useLocation();
   return <Navigate replace to={{ pathname: "/map", search: location.search }} />;
@@ -172,16 +85,16 @@ export default function App() {
   const location = useLocation();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+  const isPublic = appConfig.publicMode || role === "public";
+  const periodsQuery = usePeriods();
+  const periods = useMemo(() => periodsQuery.data ?? [], [periodsQuery.data]);
+  // `?period=` if it is a month with data (old `YYYY-Qn` links degrade to the
+  // quarter's last month), else the newest month; undefined until loaded.
   const selectedPeriod = useMemo(() => {
-    const period = searchParams.get("period");
-    return period && PERIOD_DATA[period] ? period : PERIOD_OPTIONS[0];
-  }, [searchParams]);
+    const requested = normalizeAnalyticsPeriod(searchParams.get("period") ?? undefined);
+    return requested && periods.includes(requested) ? requested : periods[0];
+  }, [periods, searchParams]);
   const selectedRegionName = searchParams.get("region");
-  const [mapStatus, setMapStatus] = useState<MapStatus>("loading");
-  const [featureCollection, setFeatureCollection] = useState<FeatureCollection | null>(null);
-  const [legendItems, setLegendItems] = useState<LegendItem[]>([]);
-  const [legendHighlight, setLegendHighlight] = useState<LegendItem | null>(null);
-  const [activeRegion, setActiveRegion] = useState<RegionStat | null>(null);
 
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const toastTimers = useRef(new Map<string, number>());
@@ -203,30 +116,28 @@ export default function App() {
     [role]
   );
 
+  // Replace an unknown/legacy `?period=` once the period list is known.
   useEffect(() => {
+    if (!periodsQuery.isSuccess) return;
     const period = searchParams.get("period");
-    if (period && !PERIOD_DATA[period]) {
-      const nextParams = new URLSearchParams(searchParams);
-      nextParams.set("period", PERIOD_OPTIONS[0]);
-      setSearchParams(nextParams, { replace: true });
-    }
-  }, [searchParams, setSearchParams]);
-
-  useEffect(() => {
-    if (!selectedRegionName || BASE_REGIONS.some((region) => region.name === selectedRegionName)) return;
+    if (!period || period === selectedPeriod) return;
     const nextParams = new URLSearchParams(searchParams);
-    nextParams.delete("region");
+    if (selectedPeriod) {
+      nextParams.set("period", selectedPeriod);
+    } else {
+      nextParams.delete("period");
+    }
     setSearchParams(nextParams, { replace: true });
-  }, [searchParams, selectedRegionName, setSearchParams]);
+  }, [periodsQuery.isSuccess, searchParams, selectedPeriod, setSearchParams]);
 
   const updatePeriod = useCallback(
     (period: string) => {
-      if (!PERIOD_DATA[period]) return;
+      if (!periods.includes(period)) return;
       const nextParams = new URLSearchParams(searchParams);
       nextParams.set("period", period);
       setSearchParams(nextParams);
     },
-    [searchParams, setSearchParams]
+    [periods, searchParams, setSearchParams]
   );
 
   const navigateToRoute = useCallback(
@@ -307,37 +218,6 @@ export default function App() {
   );
 
   useEffect(() => {
-    setMapStatus("loading");
-    setLegendItems([]);
-    setFeatureCollection(null);
-
-    const timer = window.setTimeout(() => {
-      const periodEntry = PERIOD_DATA[selectedPeriod];
-      if (!periodEntry) {
-        setMapStatus("error");
-        return;
-      }
-
-      if (periodEntry.status === "success") {
-        const features = buildFeatureCollection(periodEntry.values);
-        setFeatureCollection(features);
-        setLegendItems(buildLegend(features));
-        setMapStatus("success");
-      } else if (periodEntry.status === "empty") {
-        setMapStatus("empty");
-        addToast("info", "Belum ada data untuk periode ini.");
-      } else {
-        setMapStatus("error");
-        addToast("error", "Gagal memuat data periode.");
-      }
-    }, 800);
-
-    return () => {
-      window.clearTimeout(timer);
-    };
-  }, [selectedPeriod, addToast]);
-
-  useEffect(() => {
     const timers = toastTimers.current;
     return () => {
       timers.forEach((timeoutId) => window.clearTimeout(timeoutId));
@@ -351,52 +231,6 @@ export default function App() {
       toastTimers.current.delete(id);
     }
   }, []);
-
-  const handleRegionFocus = useCallback((region: RegionStat | null) => {
-    setActiveRegion(region);
-  }, []);
-
-  const totalValue = useMemo(() => {
-    if (!featureCollection) return 0;
-    return featureCollection.features.reduce((acc, feat) => acc + ((feat.properties?.value as number) ?? 0), 0);
-  }, [featureCollection]);
-
-  const reportsMetrics = useMemo(
-    () => [
-      {
-        title: "Total Wilayah",
-        value: "38 Provinsi",
-        change: "Terverifikasi BPS"
-      },
-      {
-        title: "Total Nominal",
-        value: mapStatus === "success" ? formatCurrency(totalValue) : "-",
-        change: "+5.2% YoY",
-        trendDirection: "up" as const,
-        trendData:
-          mapStatus === "success"
-            ? [
-                { name: "2024-Q1", value: totalValue * 0.85 },
-                { name: "2024-Q2", value: totalValue * 0.92 },
-                { name: "2024-Q3", value: totalValue }
-              ]
-            : undefined
-      },
-      {
-        title: "Kenaikan Bulanan",
-        value: mapStatus === "success" ? formatCurrency(Math.round(totalValue * 0.04)) : "-",
-        change: "+3.8% MoM",
-        trendDirection: "up" as const
-      },
-      {
-        title: "Potongan Wajib 15% Pemda",
-        value: mapStatus === "success" ? formatCurrency(Math.round(totalValue * 0.15)) : "-",
-        change: "+3.8% MoM",
-        trendDirection: "up" as const
-      }
-    ],
-    [mapStatus, totalValue]
-  );
 
   return (
     <div className="min-h-dvh bg-slate-50 text-slate-900 transition-colors selection:bg-emerald-500/30 dark:bg-slate-950 dark:text-slate-100 dark:selection:text-emerald-300">
@@ -422,7 +256,8 @@ export default function App() {
           <Topbar
             title={activeRoute?.title ?? getRouteByKey("map").title}
             period={selectedPeriod}
-            periods={PERIOD_OPTIONS}
+            periods={periods}
+            role={role}
             onPeriodChange={updatePeriod}
             onOpenSettings={() => addToast("info", "Panel pengaturan akan tersedia segera.")}
             onToggleSidebar={() => {
@@ -456,76 +291,109 @@ export default function App() {
               onCollapsedChange={() => setMobileSidebarOpen(false)}
             />
           </div>
-          <Routes>
-            <Route path="/" element={<RootRedirect />} />
-            <Route
-              path="/map"
-              element={
-                <RouteGate route={getRouteByKey("map")} role={role}>
-                  <MapPage
-                    status={mapStatus}
-                    featureCollection={featureCollection}
-                    legend={legendItems}
-                    legendHighlight={legendHighlight}
-                    activeRegion={activeRegion}
-                    selectedRegionName={selectedRegionName}
-                    onRegionFocus={handleRegionFocus}
-                    onHoverLegend={setLegendHighlight}
-                    onRetry={() => updatePeriod("2024-Q3")}
-                  />
-                </RouteGate>
-              }
-            />
-            <Route
-              path="/analytics"
-              element={
-                <RouteGate route={getRouteByKey("analytics")} role={role}>
-                  <AnalyticsPage period={selectedPeriod} />
-                </RouteGate>
-              }
-            />
-            <Route
-              path="/reports"
-              element={
-                <RouteGate route={getRouteByKey("reports")} role={role}>
-                  <ReportsPage metrics={reportsMetrics} />
-                </RouteGate>
-              }
-            />
-            <Route
-              path="/uploads"
-              element={
-                <RouteGate route={getRouteByKey("upload")} role={role}>
-                  <UploadPage />
-                </RouteGate>
-              }
-            />
-            <Route
-              path="/about"
-              element={
-                <RouteGate route={getRouteByKey("about")} role={role}>
-                  <AboutPage />
-                </RouteGate>
-              }
-            />
-            <Route
-              path="/admin/audit"
-              element={
-                <RouteGate route={getRouteByKey("audit")} role={role}>
-                  <AuditLogInspector />
-                </RouteGate>
-              }
-            />
-            <Route
-              path="/admin/report-builder"
-              element={
-                <RouteGate route={getRouteByKey("report-builder")} role={role}>
-                  <ReportBuilderPage />
-                </RouteGate>
-              }
-            />
-            <Route path="*" element={<Navigate replace to={{ pathname: "/map", search: location.search }} />} />
-          </Routes>
+          {/* Only the routed page suspends; Topbar/Sidebar live outside and never unmount.
+              Keyed by pathname so each route gets a fresh boundary: router navigations run in a
+              transition, which would otherwise keep the previous page on screen instead of the skeleton. */}
+          <Suspense key={location.pathname} fallback={<PageSkeleton />}>
+            <Routes>
+              <Route path="/" element={<RootRedirect />} />
+              <Route
+                path="/map"
+                element={
+                  <RouteGate route={getRouteByKey("map")} role={role}>
+                    <MapRoute
+                      period={selectedPeriod}
+                      isPublic={isPublic}
+                      periodsStatus={periodsQuery.status}
+                      selectedRegionName={selectedRegionName}
+                      onRetry={() => {
+                        void periodsQuery.refetch();
+                      }}
+                      onToast={addToast}
+                    />
+                  </RouteGate>
+                }
+              />
+              <Route
+                path="/analytics"
+                element={
+                  <RouteGate route={getRouteByKey("analytics")} role={role}>
+                    {periodsQuery.isSuccess ? (
+                      // AnalyticsPage copies `period` into state once; remount it per period.
+                      <AnalyticsPage key={selectedPeriod ?? "none"} period={selectedPeriod} />
+                    ) : (
+                      <PeriodsPendingShell failed={periodsQuery.isError} onRetry={() => void periodsQuery.refetch()} />
+                    )}
+                  </RouteGate>
+                }
+              />
+              <Route
+                path="/reports"
+                element={
+                  <RouteGate route={getRouteByKey("reports")} role={role}>
+                    <ReportsPage period={selectedPeriod} isPublic={isPublic} onToast={addToast} />
+                  </RouteGate>
+                }
+              />
+              <Route
+                path="/uploads"
+                element={
+                  <RouteGate route={getRouteByKey("upload")} role={role}>
+                    <UploadPage />
+                  </RouteGate>
+                }
+              />
+              <Route
+                path="/about"
+                element={
+                  <RouteGate route={getRouteByKey("about")} role={role}>
+                    <AboutPage />
+                  </RouteGate>
+                }
+              />
+              <Route
+                path="/admin/audit"
+                element={
+                  <RouteGate route={getRouteByKey("audit")} role={role}>
+                    <AuditLogInspector />
+                  </RouteGate>
+                }
+              />
+              <Route
+                path="/admin/report-builder"
+                element={
+                  <RouteGate route={getRouteByKey("report-builder")} role={role}>
+                    <ReportBuilderPage />
+                  </RouteGate>
+                }
+              />
+              <Route
+                path="/admin/approvals"
+                element={
+                  <RouteGate route={getRouteByKey("approvals")} role={role}>
+                    <ApprovalsPage />
+                  </RouteGate>
+                }
+              />
+              <Route
+                path="/admin/targets"
+                element={
+                  <RouteGate route={getRouteByKey("targets")} role={role}>
+                    <TargetsPage />
+                  </RouteGate>
+                }
+              />
+              <Route
+                path="/admin/region-scopes"
+                element={
+                  <RouteGate route={getRouteByKey("region-scopes")} role={role}>
+                    <RegionScopesPage />
+                  </RouteGate>
+                }
+              />
+              <Route path="*" element={<Navigate replace to={{ pathname: "/map", search: location.search }} />} />
+            </Routes>
+          </Suspense>
         </div>
       </AppLayout>
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />

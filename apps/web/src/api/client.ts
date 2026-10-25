@@ -1,11 +1,21 @@
 import { buildUrl } from "../config/api";
 import { getAccessToken } from "../lib/auth";
 
+import type {
+  ApprovalListParams,
+  ApprovalListResponse,
+  ApprovalWorkflow,
+  FiscalPeriodLock
+} from "../types/approval";
 import type { AuditLogQuery, AuditLogResponse } from "../types/audit";
+import type { FiscalRankingItem, LeagueItem, RecentAlert, RegionRiskDetail, SurplusDeficitItem, WatchlistItem } from "../types/fiscal";
 import type { ChoroplethResponse } from "../types/geo";
+import type { DataFreshness } from "../types/meta";
+import type { SavedView, SavedViewInput, SavedViewPage } from "../types/saved-view";
+import type { MeResponse, RegionScopeDetail, RegionScopeUser } from "../types/scope";
 import type { Region, RegionSummary } from "../types/region";
-import type { ReportJob, ReportRequest } from "../types/report";
-import type { ReportingMatrixDetail } from "../types/analytics";
+import type { ReportJob, ReportJobListParams, ReportRequest } from "../types/report";
+import type { ReportingMatrixDetail, ReportingMatrixNote, RevenueTarget, RevenueTargetInput, RevenueTargetListParams } from "../types/analytics";
 import type {
   StagedUploadRow,
   UploadConfirmationInput,
@@ -72,7 +82,7 @@ function errorMessage(payload: unknown, fallback: string): string {
 
 /** Convert a JSON or text response body into the typed API error used by the UI. */
 export function createApiHttpError(status: number, payload: unknown): ApiHttpError {
-  return new ApiHttpError(status, errorMessage(payload, `Request failed with status ${status}`), asObject(payload).details ?? payload);
+  return new ApiHttpError(status, errorMessage(payload, `Permintaan gagal (status ${status})`), asObject(payload).details ?? payload);
 }
 
 async function responseError(response: Response): Promise<ApiHttpError> {
@@ -118,7 +128,7 @@ export async function fetchWithTimeout(
   if (timeout > 0 && Number.isFinite(timeout)) {
     timeoutId = setTimeout(() => {
       isTimedOut = true;
-      controller.abort(new Error(`Timeout of ${timeout}ms exceeded`));
+      controller.abort(new Error(`Batas waktu ${timeout} ms terlampaui`));
     }, timeout);
   }
 
@@ -272,6 +282,17 @@ function normalizeUploadRows(payload: unknown): UploadRowsPage {
   };
 }
 
+function normalizeReportingNote(value: unknown): ReportingMatrixNote | null {
+  const source = asObject(value);
+  const note = asString(firstValue(source, ["note", "text"]));
+  if (!note) return null;
+  return {
+    note,
+    updatedBy: asString(firstValue(source, ["updatedBy", "updated_by"])),
+    updatedAt: asString(firstValue(source, ["updatedAt", "updated_at"]))
+  };
+}
+
 function normalizeReportingDetail(payload: unknown): ReportingMatrixDetail {
   const envelope = asObject(payload);
   const candidate = asObject(firstValue(envelope, ["data", "detail"]));
@@ -294,12 +315,21 @@ function normalizeReportingDetail(payload: unknown): ReportingMatrixDetail {
             message: asString(firstValue(item, ["message", "detail", "reason"])) ?? "Validasi perlu ditinjau."
           };
         })
-      : []
+      : [],
+    note: normalizeReportingNote(firstValue(source, ["note"]))
   };
 }
 
+function postJson<T>(url: string, body: unknown, options?: RequestOptions): Promise<T> {
+  const headers = new Headers(options?.headers);
+  if (!headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+  return fetchJson<T>(url, { ...options, method: "POST", headers, body: JSON.stringify(body) });
+}
+
 export const apiClient = {
-  getRegions(params: { level?: "province" | "regency"; parent?: string } = {}, options?: RequestOptions) {
+  getRegions(params: { level?: "province" | "regency"; parent?: string; pageSize?: number } = {}, options?: RequestOptions) {
     const url = buildUrl("/regions", params);
     return fetchJson<{ data: Region[]; meta: { page: number; pageSize: number; total: number; totalPages: number } }>(
       url,
@@ -310,13 +340,73 @@ export const apiClient = {
     const url = buildUrl(`/regions/${regionId}/summary`, params);
     return fetchJson<RegionSummary>(url, options);
   },
-  getChoropleth(period: string, options?: RequestOptions) {
-    const url = buildUrl("/geo/choropleth", { period });
-    return fetchJson<ChoroplethResponse>(url, options);
+  getChoropleth(period: string, options?: RequestOptions & { publicMode?: boolean; level?: number }) {
+    const { publicMode, level, ...requestOptions } = options ?? {};
+    const url = buildUrl("/geo/choropleth", { period, public: publicMode ? "1" : undefined, level });
+    return fetchJson<ChoroplethResponse>(url, requestOptions);
+  },
+  /** Months (YYYY-MM, newest first) that have payment data. */
+  getPeriods(options?: RequestOptions) {
+    const url = buildUrl("/geo/periods");
+    return fetchJson<{ data: string[] }>(url, options).then((res) => res.data);
+  },
+  /** When the displayed data last changed and when the MV was last refreshed (any role). */
+  getFreshness(options?: RequestOptions) {
+    const url = buildUrl("/meta/freshness");
+    return fetchJson<{ data: DataFreshness }>(url, options).then((res) => res.data);
+  },
+  /** DefisitWatch watchlist for a month. The server reads `periode`, not `period`. */
+  getWatchlist(period: string, options?: RequestOptions) {
+    const url = buildUrl("/defisitwatch/watchlist", { periode: period });
+    return fetchJson<{ data: WatchlistItem[] }>(url, options).then((res) => res.data);
+  },
+  /** Recorded IRF alert events, newest first (viewer+). */
+  listRecentAlerts(params: { since?: string; limit?: number } = {}, options?: RequestOptions) {
+    const url = buildUrl("/defisitwatch/alerts", { since: params.since, limit: params.limit });
+    return fetchJson<{ data: RecentAlert[] }>(url, options).then((res) => res.data ?? []);
+  },
+  /** RankFin league for a month. The server reads `periode`, not `period`. */
+  getLeague(period: string, options?: RequestOptions) {
+    const url = buildUrl("/rankfin/league", { periode: period });
+    return fetchJson<{ data: LeagueItem[] }>(url, options).then((res) => res.data);
+  },
+  /** FiscalView ranking. The server reads `period` here (not `periode`). */
+  getFiscalRanking(params: { jenis?: string; period: string; top?: number }, options?: RequestOptions) {
+    const url = buildUrl("/rank", { jenis: params.jenis ?? "pendapatan", period: params.period, top: params.top });
+    return fetchJson<{ data: FiscalRankingItem[] }>(url, options).then((res) => res.data ?? []);
+  },
+  /** Surplus/deficit per region for a month. The server reads `periode`. */
+  getSurplusDeficit(period: string, options?: RequestOptions) {
+    const url = buildUrl("/surplus-defisit", { periode: period });
+    return fetchJson<{ data: SurplusDeficitItem[] }>(url, options).then((res) => res.data ?? []);
+  },
+  /** DefisitWatch explanation for one region (viewer+). The server reads `periode`. */
+  getRegionRiskDetail(regionId: string, period: string, options?: RequestOptions) {
+    const url = buildUrl(`/defisitwatch/daerah/${encodeURIComponent(regionId)}/penjelasan`, { periode: period });
+    return fetchJson<{ data: RegionRiskDetail }>(url, options).then((res) => res.data);
   },
   getReportingMatrixDetail(regionId: string, period: string, options?: RequestOptions) {
     const url = buildUrl(`/analytics/reporting-matrix/${encodeURIComponent(regionId)}/${encodeURIComponent(period)}`);
     return fetchJson<unknown>(url, options).then(normalizeReportingDetail);
+  },
+  /** Create or replace the note of one reporting-matrix cell (operator+). */
+  upsertReportingNote(regionId: string, period: string, note: string, options?: RequestOptions) {
+    const url = buildUrl(`/analytics/reporting-matrix/${encodeURIComponent(regionId)}/${encodeURIComponent(period)}/note`);
+    const headers = new Headers(options?.headers);
+    if (!headers.has("Content-Type")) {
+      headers.set("Content-Type", "application/json");
+    }
+    return fetchJson<unknown>(url, { ...options, method: "PUT", headers, body: JSON.stringify({ note }) }).then(
+      (payload) => normalizeReportingNote(asObject(payload).data ?? payload)
+    );
+  },
+  /** Delete the note of one reporting-matrix cell (operator+); the server answers 204. */
+  async deleteReportingNote(regionId: string, period: string, options?: RequestOptions): Promise<void> {
+    const url = buildUrl(`/analytics/reporting-matrix/${encodeURIComponent(regionId)}/${encodeURIComponent(period)}/note`);
+    const response = await fetchWithTimeout(url, { ...options, method: "DELETE" });
+    if (!response.ok) {
+      throw await responseError(response);
+    }
   },
   listRegionAliases(params: { query?: string; regionId?: string; provinceId?: string } = {}, options?: RequestOptions) {
     const url = buildUrl("/region-aliases", params);
@@ -440,9 +530,119 @@ export const apiClient = {
     const url = buildUrl("/uploads");
     return fetchJson<{ data: UploadRecord[] }>(url, options).then((res) => res.data);
   },
-  listReportJobs(options?: RequestOptions) {
-    const url = buildUrl("/reports");
+  listReportJobs(params: ReportJobListParams = {}, options?: RequestOptions) {
+    const url = buildUrl("/reports", { status: params.status, limit: params.limit });
     return fetchJson<{ data: ReportJob[] }>(url, options).then((res) => res.data);
+  },
+  getReportJob(jobId: string, options?: RequestOptions) {
+    const url = buildUrl(`/reports/${encodeURIComponent(jobId)}`);
+    return fetchJson<{ data: ReportJob }>(url, options).then((res) => res.data);
+  },
+  listApprovals(params: ApprovalListParams = {}, options?: RequestOptions) {
+    const url = buildUrl("/approvals", {
+      status: params.status,
+      period: params.period,
+      page: params.page,
+      pageSize: params.pageSize
+    });
+    return fetchJson<ApprovalListResponse>(url, options).then((res) => ({ data: res.data ?? [], total: res.total ?? 0 }));
+  },
+  getApproval(workflowId: string, options?: RequestOptions) {
+    const url = buildUrl(`/approvals/${encodeURIComponent(workflowId)}`);
+    return fetchJson<{ data: ApprovalWorkflow }>(url, options).then((res) => res.data);
+  },
+  submitApproval(uploadId: string, period?: string, options?: RequestOptions) {
+    const url = buildUrl(`/approvals/uploads/${encodeURIComponent(uploadId)}/submit`);
+    return postJson<{ data: ApprovalWorkflow }>(url, period ? { period } : {}, options).then((res) => res.data);
+  },
+  reviewApproval(workflowId: string, notes?: string, options?: RequestOptions) {
+    const url = buildUrl(`/approvals/${encodeURIComponent(workflowId)}/review`);
+    return postJson<{ data: ApprovalWorkflow }>(url, notes ? { notes } : {}, options).then((res) => res.data);
+  },
+  approveApproval(workflowId: string, options?: RequestOptions) {
+    const url = buildUrl(`/approvals/${encodeURIComponent(workflowId)}/approve`);
+    return postJson<{ data: ApprovalWorkflow }>(url, {}, options).then((res) => res.data);
+  },
+  publishApproval(workflowId: string, options?: RequestOptions) {
+    const url = buildUrl(`/approvals/${encodeURIComponent(workflowId)}/publish`);
+    return postJson<{ data: ApprovalWorkflow }>(url, {}, options).then((res) => res.data);
+  },
+  listPeriodLocks(options?: RequestOptions) {
+    const url = buildUrl("/approvals/periods/locks");
+    return fetchJson<{ data: FiscalPeriodLock[] }>(url, options).then((res) => res.data ?? []);
+  },
+  lockPeriod(period: string, reason?: string, options?: RequestOptions) {
+    const url = buildUrl(`/approvals/periods/${encodeURIComponent(period)}/lock`);
+    return postJson<{ data: FiscalPeriodLock }>(url, reason ? { reason } : {}, options).then((res) => res.data);
+  },
+  unlockPeriod(period: string, reason?: string, options?: RequestOptions) {
+    const url = buildUrl(`/approvals/periods/${encodeURIComponent(period)}/unlock`);
+    return postJson<{ data: { period: string; unlockedBy: string; unlockedAt: string } }>(url, reason ? { reason } : {}, options).then(
+      (res) => res.data
+    );
+  },
+  /** Revenue targets (viewer+). `provinceIds` is sent comma-separated, as the server parses it. */
+  listTargets(params: RevenueTargetListParams = {}, options?: RequestOptions) {
+    const url = buildUrl("/analytics/targets", {
+      regionId: params.regionId,
+      period: params.period,
+      from: params.from,
+      to: params.to,
+      provinceIds: params.provinceIds?.length ? params.provinceIds.join(",") : undefined
+    });
+    return fetchJson<{ data: RevenueTarget[] }>(url, options).then((res) => res.data ?? []);
+  },
+  /** Upsert one target on (regionId, period) (operator+). A locked period answers 409. */
+  registerTarget(payload: RevenueTargetInput, options?: RequestOptions) {
+    const url = buildUrl("/analytics/targets");
+    return postJson<{ data: RevenueTarget }>(url, payload, options).then((res) => res.data);
+  },
+  /** The current user's saved views, optionally for one page (viewer+). */
+  listSavedViews(page?: SavedViewPage, options?: RequestOptions) {
+    const url = buildUrl("/saved-views", { page });
+    return fetchJson<{ data: SavedView[] }>(url, options).then((res) => res.data ?? []);
+  },
+  /** Save the current filters under a name; a duplicate name for the page answers 409. */
+  createSavedView(input: SavedViewInput, options?: RequestOptions) {
+    const url = buildUrl("/saved-views");
+    return postJson<{ data: SavedView }>(url, input, options).then((res) => res.data);
+  },
+  /** Delete one of the current user's views; the server answers 204. */
+  async deleteSavedView(id: string, options?: RequestOptions): Promise<void> {
+    const url = buildUrl(`/saved-views/${encodeURIComponent(id)}`);
+    const response = await fetchWithTimeout(url, { ...options, method: "DELETE" });
+    if (!response.ok) {
+      throw await responseError(response);
+    }
+  },
+  /** The caller's identity and effective region scope (any authenticated role). */
+  getMe(options?: RequestOptions) {
+    const url = buildUrl("/me");
+    return fetchJson<{ data: MeResponse }>(url, options).then((res) => res.data);
+  },
+  /** Known users with their region scope (admin). */
+  listRegionScopes(options?: RequestOptions) {
+    const url = buildUrl("/admin/region-scopes");
+    return fetchJson<{ data: RegionScopeUser[] }>(url, options).then((res) => res.data ?? []);
+  },
+  /** Assigned regions of one user (admin). */
+  getRegionScopes(userSub: string, options?: RequestOptions) {
+    const url = buildUrl(`/admin/region-scopes/${encodeURIComponent(userSub)}`);
+    return fetchJson<{ data: RegionScopeDetail }>(url, options).then((res) => res.data);
+  },
+  /** Replace a user's scope set (admin); an empty list makes the user unscoped again. */
+  replaceRegionScopes(userSub: string, regionIds: string[], options?: RequestOptions) {
+    const url = buildUrl(`/admin/region-scopes/${encodeURIComponent(userSub)}`);
+    const headers = new Headers(options?.headers);
+    if (!headers.has("Content-Type")) {
+      headers.set("Content-Type", "application/json");
+    }
+    return fetchJson<{ data: RegionScopeDetail }>(url, {
+      ...options,
+      method: "PUT",
+      headers,
+      body: JSON.stringify({ regionIds })
+    }).then((res) => res.data);
   },
   listAuditLogs(params: AuditLogQuery, options?: RequestOptions) {
     const url = buildUrl("/audit-logs", { ...params });

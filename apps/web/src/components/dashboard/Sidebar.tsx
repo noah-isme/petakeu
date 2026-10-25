@@ -162,8 +162,8 @@ export function Sidebar({ items, activeKey, onSelect, collapsed, onCollapsedChan
               <ShieldCheck className="h-5 w-5 text-emerald-300" />
             </div>
             <div>
-              <h4 className="text-xs font-bold leading-tight font-['Outfit']">Integrasi PostGIS & 15% Cut</h4>
-              <p className="text-[11px] text-emerald-100/80 mt-0.5">Potongan otomatis & spatial index 38 Provinsi aktif.</p>
+              <h4 className="text-xs font-bold leading-tight font-['Outfit']">Integrasi PostGIS & Potongan 15%</h4>
+              <p className="text-[11px] text-emerald-100/80 mt-0.5">Potongan otomatis dan indeks spasial wilayah.</p>
             </div>
             <button
               type="button"
@@ -182,7 +182,7 @@ export function Sidebar({ items, activeKey, onSelect, collapsed, onCollapsedChan
         <button
           type="button"
           data-testid="sidebar-toggle-button"
-          aria-label="Toggle navigasi"
+          aria-label="Buka/tutup navigasi"
           onClick={() => onCollapsedChange(!collapsed)}
           className="flex w-full items-center justify-between rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs font-semibold text-slate-500 transition hover:border-emerald-500/40 hover:bg-slate-100 hover:text-slate-900"
         >

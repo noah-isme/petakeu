@@ -50,7 +50,7 @@ export function LeftSidebar({ activeTab, onTabChange, items }: LeftSidebarProps)
                 transition={{ duration: 0.2 }}
               >
                 <h2 className="text-lg font-semibold text-gray-900">Petakeu</h2>
-                <p className="text-sm text-gray-500">Dashboard Keuangan</p>
+                <p className="text-sm text-gray-500">Dasbor Keuangan</p>
               </motion.div>
             )}
           </AnimatePresence>
@@ -156,7 +156,7 @@ export function LeftSidebar({ activeTab, onTabChange, items }: LeftSidebarProps)
             transition={{ duration: 0.3 }}
           >
             <div className="text-xs text-gray-500 text-center">
-              © 2025 Petakeu Dashboard
+              © 2025 Dasbor Petakeu
             </div>
           </motion.div>
         )}

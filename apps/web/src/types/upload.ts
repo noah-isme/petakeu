@@ -1,3 +1,5 @@
+import type { UploadApprovalRef } from "./approval";
+
 /**
  * Upload lifecycle values used by both the legacy queue and staged review
  * workflow. Unknown values from an older deployment are normalized to the
@@ -130,6 +132,8 @@ export interface UploadRecord {
   stagedRows?: number;
   blockingErrorCount?: number;
   warningCount?: number;
+  /** Approval workflow for this upload; `null` when never submitted (absent on older APIs). */
+  approval?: UploadApprovalRef | null;
 }
 
 export interface UploadCreated {
