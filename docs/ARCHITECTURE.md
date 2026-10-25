@@ -137,10 +137,16 @@ Application routes are mounted under `/api`:
 | `/api/uploads` | [`uploads.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/uploads.ts) | Spreadsheet upload ingestion, hash verification, and job status. |
 | `/api/reports` | [`reports.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/reports.ts) | Report job queuing and presigned download URL retrieval. |
 | `/api/rankfin` | [`rankfin.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/rankfin.ts) | Fiscal ranking calculations and sortable summaries (Redis-cached). |
-| `/api/defisitwatch` | [`defisitwatch.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/defisitwatch.ts) | Regional surplus and deficit monitoring statistics (Redis-cached). |
+| `/api/defisitwatch` | [`defisitwatch.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/defisitwatch.ts) | Regional surplus and deficit monitoring statistics (Redis-cached): `GET /watchlist`, `GET /daerah/:id/penjelasan` (`viewer+`), and `GET /alerts?since=&limit=` (`viewer+`) listing recent IRF alert events from `fiscal_alert_events`, newest first. |
 | `/api/audit-logs` | [`audit.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/audit.ts) | Immutable audit log query endpoint (admin role required). |
-| `/api/analytics` | [`analytics.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/analytics.ts) | Executive analytics overview and revenue-target APIs (`viewer+` reads, `operator+` writes). |
-| `/api/approvals` | [`approvals.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/approvals.ts) | Upload approval transitions and fiscal-period lock/unlock actions. |
+| `/api/analytics` | [`analytics.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/analytics.ts) | Executive analytics overview and revenue-target APIs (`viewer+` reads, `operator+` writes): `GET /overview`, `/rankings`, `/reporting-matrix`, `/reporting-matrix/:regionId/:period` (detail includes `note`), `PUT` / `DELETE /reporting-matrix/:regionId/:period/note` (`operator+`, region-scope checked, audited), `GET` / `POST /targets`. |
+| `/api/approvals` | [`approvals.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/approvals.ts) | Upload approval transitions and fiscal-period lock/unlock actions. List endpoints: `GET /?status=&period=&page=&pageSize=` (`operator`/`admin`; filtered by the caller's region scope) and `GET /periods/locks` (`viewer+`); `GET /:workflowId` (`viewer+`). |
+| `/api/region-aliases` | [`region-aliases.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/region-aliases.ts) | Canonical import aliases: list (`viewer+`), create (`operator+`, region-scope checked), update/delete (`admin`). |
+| `/api/rank`, `/api/surplus-defisit` | [`fiscal.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/fiscal.ts) | Fiscal ranking and surplus/deficit endpoints mounted at the API root. |
+| `/api/meta` | [`meta.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/meta.ts) | `GET /freshness` (any authenticated role, including `public`): `{ dataAsOf, mvRefreshedAt, lastUploadId }`; contains no rupiah values. |
+| `/api/saved-views` | [`saved-views.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/saved-views.ts) | Per-user saved views (`viewer+`): `GET /?page=map\|analytics` (own views), `POST /` (409 on duplicate name), `DELETE /:id` (404 when not the owner). |
+| `/api/me` | [`me.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/me.ts) | `GET /` (any authenticated role): `sub`, `role`, and the caller's effective region scope. |
+| `/api/admin/region-scopes` | [`region-scopes.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/region-scopes.ts) | Region-scope administration (`admin`): `GET /` (known users and scope status), `GET /:userSub`, `PUT /:userSub` (replace the set; audited). |
 
 ---
 
@@ -262,6 +268,11 @@ Database migrations are stored as sequential SQL files in [`apps/server/migratio
 | `006_approval_workflow.sql` | Approval workflow/event history, fiscal-period locks, and write-protection triggers |
 | `007_staged_ingestion.sql` | Staged upload rows/findings, canonical region aliases, upload lifecycle fields, and persisted gross/share/net/target values |
 | `008_report_filters.sql` | Persisted report range, province, ranking, amount-basis, and report-type filters |
+| `010_report_jobs_requested_by.sql` | `report_jobs.requested_by` + index for per-user report scoping |
+| `011_fiscal_alert_events.sql` | `fiscal_alert_events`: idempotent IRF alert events with delivered channels |
+| `012_reporting_matrix_notes.sql` | `reporting_matrix_notes`: one note per region/month |
+| `013_saved_views.sql` | `saved_views`: per-user named filter sets for `/map` and `/analytics` |
+| `014_user_region_scopes.sql` | `user_region_scopes`: region-scoped operator accounts |
 
 ---
 
@@ -377,6 +388,20 @@ Request → requireAuth → Is AUTH_DISABLED=true? ──Yes──> Assign Dev U
 
 *   **Dev Mode**: Setting `AUTH_DISABLED=true` injects a synthetic admin user (`sub: 'dev-user'`, `role: 'admin'`) for local sandbox testing.
 *   **Role Enforcement**: The hierarchy is `public` → `viewer` → `operator` → `admin`. Analytics reads require `viewer+`, target registration and approval submission/review require `operator+`, and approval/publish/period-lock actions require `admin`.
+*   **Report ownership**: `GET /api/reports` and `GET /api/reports/:id` return only the caller's own jobs (`report_jobs.requested_by = sub`) for non-admins; admins see all, and legacy (`NULL`) and scheduled (`system:scheduler`) jobs are admin-only.
+
+### Region Scoping
+
+Operator accounts can be restricted to regions through the `user_region_scopes` table (migration 014, keyed by JWT `sub`), which is the single source of truth and is managed by admins at `/admin/region-scopes` (`GET`/`PUT /api/admin/region-scopes[/:userSub]`, audited as `region_scope`). Admins and users with no rows are unrestricted. When rows exist, the effective scope is the rows expanded to all descendant regions via `regions.parent_id`, intersected with the expanded optional JWT `regionIds` claim (region UUIDs), so a claim can only narrow and never grant; the result is cached in-process for 30 s per user and invalidated on `PUT`. Enforcement is server-side and fail-closed for scoped users (`scope-service.ts`): upload list/get/rows hide out-of-scope uploads (404), confirm checks every staged row's region (403 `REGION_SCOPE` with the region names; zero staged rows is also denied), row edits require the new region to be in scope, cancel is limited to the creator or an admin, approval submit/review and the approval list filter by scope, target registration, reporting-matrix note writes and region-alias writes check the target region, and the upload worker's direct-persist path fails the upload with a `REGION_OUT_OF_SCOPE` finding. `GET /api/me` returns `{ data: { sub, role, scope: { unrestricted, regionIds, regions: [{ regionId, name, level }] } } }`, which the upload page uses to tell operators which regions they may upload for (or that they are not yet restricted).
+
+Known limitations (by decision):
+
+*   Operators with no scope rows remain unrestricted; the admin page flags them as "Belum dibatasi" and `/api/me` reports `unrestricted: true` to the operator.
+*   `POST /api/uploads` cannot be scoped before rows are parsed; the confirm path and the worker's direct-persist path enforce scope afterwards.
+*   The worker's direct-persist scope check resolves the uploader from `uploads.created_by`; an upload whose `created_by` is `NULL` is treated as unrestricted.
+*   Scheduled reports have no actor and are unscoped; report export and analytics reads are not region-scoped (scoping covers writes to region data).
+*   `AUTH_DISABLED=true` bypasses scoping entirely (the injected dev user is an admin).
+*   The admin "known users" list is a heuristic over `user_region_scopes`, `uploads.created_by`, and upload-related `audit_logs` rows; a user who has never acted appears only after their `sub` is entered manually.
 
 ---
 

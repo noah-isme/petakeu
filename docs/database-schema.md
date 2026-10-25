@@ -242,6 +242,7 @@ Tracks asynchronous report generation jobs.
 | `updated_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT NOW()` | Last status update |
 | `expires_at` | `TIMESTAMPTZ` | - | URL expiration (24h after completion) |
 | `summary` | `JSONB` | - | Report summary data (totals, trends, etc.) |
+| `requested_by` | `TEXT` | - | JWT `sub` of the requester (migration 010). Scheduled jobs write `system:scheduler`; legacy rows are `NULL`. Non-admins only see their own jobs; `NULL` and `system:*` rows are admin-only. Index `report_jobs_requested_by_idx (requested_by, requested_at DESC)`. |
 
 **Summary JSON Structure:**
 ```json
@@ -285,6 +286,71 @@ The active lock table contains one row per locked month. The event table
 retains lock/unlock history. Database triggers call
 `assert_fiscal_period_unlocked()` before writes to payments, report jobs,
 revenue targets, and approval workflows.
+
+### 8a. `fiscal_alert_events` - Idempotent IRF Alerts
+
+Migration `011_fiscal_alert_events.sql`. One row per `(region_id, period, category)`
+(unique), written by the alert evaluator (`alert-service.ts`) after an MV refresh
+or an upload confirmation.
+
+| Column | Type | Constraints | Description |
+|--------|------|-------------|-------------|
+| `id` | `UUID` | `PRIMARY KEY DEFAULT gen_random_uuid()` | Event identifier |
+| `region_id` | `UUID` | `NOT NULL REFERENCES regions(id) ON DELETE CASCADE` | Region |
+| `period` | `DATE` | `NOT NULL`, first day of month | Evaluated month |
+| `category` | `TEXT` | `NOT NULL CHECK IN ('red','orange')` | DefisitWatch category |
+| `irf` | `NUMERIC(5,2)` | `NOT NULL` | IRF score at insertion |
+| `reasons` | `JSONB` | `NOT NULL DEFAULT '[]'` | Reason strings |
+| `channels` | `TEXT[]` | `NOT NULL DEFAULT '{}'` | Channels already delivered (`email`, `whatsapp`); a row without `email` is pending |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT NOW()` | Insertion time |
+
+Indexes: `fiscal_alert_events_created_idx (created_at DESC)`,
+partial `fiscal_alert_events_unsent_idx (period) WHERE NOT ('email' = ANY(channels))`.
+
+### 8b. `reporting_matrix_notes` - Reporting-Matrix Cell Notes
+
+Migration `012_reporting_matrix_notes.sql`. One free-text note per region and
+month, unique on `(region_id, period)`; no period-lock trigger.
+
+| Column | Type | Constraints | Description |
+|--------|------|-------------|-------------|
+| `id` | `UUID` | `PRIMARY KEY DEFAULT gen_random_uuid()` | Note identifier |
+| `region_id` | `UUID` | `NOT NULL REFERENCES regions(id) ON DELETE CASCADE` | Region |
+| `period` | `DATE` | `NOT NULL`, first day of month | Month |
+| `note` | `TEXT` | `NOT NULL CHECK (char_length(note) BETWEEN 1 AND 2000)` | Note text |
+| `created_by` / `updated_by` | `TEXT` | `NOT NULL` | JWT `sub` of the writer |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT NOW()` | Timestamps |
+
+### 8c. `saved_views` - Per-User Saved Views
+
+Migration `013_saved_views.sql`. Named URL filter sets per user and page,
+unique on `(user_sub, page, name)` (that index also serves `(user_sub, page)` lookups).
+
+| Column | Type | Constraints | Description |
+|--------|------|-------------|-------------|
+| `id` | `UUID` | `PRIMARY KEY DEFAULT gen_random_uuid()` | View identifier |
+| `user_sub` | `TEXT` | `NOT NULL` | Owner (JWT `sub`) |
+| `page` | `TEXT` | `NOT NULL CHECK IN ('map','analytics')` | Page the view belongs to |
+| `name` | `TEXT` | `NOT NULL CHECK (char_length(name) BETWEEN 1 AND 80)` | Display name |
+| `params` | `JSONB` | `NOT NULL DEFAULT '{}'` | Whitelisted URL params (map: `period`, `region`; analytics: `period`, `from`, `to`, `prov`, `rank`, `basis`) |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT NOW()` | Timestamps |
+
+### 8d. `user_region_scopes` - Region-Scoped Operator Accounts
+
+Migration `014_user_region_scopes.sql`. Source of truth for a user's region
+scope, keyed by JWT `sub`. A user with no rows (and every admin) is unrestricted.
+Rows are expanded to all descendant regions via `regions.parent_id`.
+
+| Column | Type | Constraints | Description |
+|--------|------|-------------|-------------|
+| `user_sub` | `TEXT` | `NOT NULL`, part of PK | User (JWT `sub`) |
+| `region_id` | `UUID` | `NOT NULL REFERENCES regions(id) ON DELETE RESTRICT`, part of PK | Allowed region (province or regency) |
+| `created_by` | `TEXT` | `NOT NULL` | Admin who assigned it |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT NOW()` | Assignment time |
+
+Primary key `(user_sub, region_id)`; index `user_region_scopes_region_idx (region_id)`.
+`ON DELETE RESTRICT` prevents a region deletion from silently removing an
+operator's last scope row (which would make them unrestricted).
 
 ### 9. `mv_payments_with_cut` - Materialized View
 
@@ -444,6 +510,11 @@ ORDER BY month;
 | 004 | Immutable request audit trail (`audit_logs`) | Applied |
 | 005 | Monthly analytics targets (`revenue_targets`) | Applied |
 | 006 | Approval workflow, fiscal-period locks, and write-protection triggers | Applied |
+| 010 | `report_jobs.requested_by` + index (per-user report scoping) | Pending release |
+| 011 | `fiscal_alert_events` (idempotent IRF alerts) | Pending release |
+| 012 | `reporting_matrix_notes` (reporting-matrix cell notes) | Pending release |
+| 013 | `saved_views` (per-user saved views) | Pending release |
+| 014 | `user_region_scopes` (region-scoped operator accounts) | Pending release |
 
 ### Future Migrations
 
