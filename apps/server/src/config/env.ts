@@ -40,3 +40,20 @@ export function loadEnv(): EnvConfig {
     scheduledReports: parseScheduledReportConfig(),
   };
 }
+
+export interface AlertConfig {
+  /** `ALERTS_ENABLED` (default true): kill switch for IRF alert evaluation. */
+  enabled: boolean;
+  /** `ALERTS_MIN_COVERAGE` (default 0.8): minimum share of regencies that must have reported. */
+  minCoverage: number;
+}
+
+/** Read at call time so tests (and a restart-free env change) take effect immediately. */
+export function loadAlertConfig(env: NodeJS.ProcessEnv = process.env): AlertConfig {
+  const enabledRaw = env.ALERTS_ENABLED?.trim().toLowerCase();
+  const enabled = !(enabledRaw === 'false' || enabledRaw === '0' || enabledRaw === 'no' || enabledRaw === 'off');
+  const coverageRaw = env.ALERTS_MIN_COVERAGE?.trim();
+  const coverage = coverageRaw === undefined || coverageRaw === '' ? Number.NaN : Number(coverageRaw);
+  const minCoverage = Number.isFinite(coverage) && coverage >= 0 && coverage <= 1 ? coverage : 0.8;
+  return { enabled, minCoverage };
+}

@@ -2,10 +2,21 @@ import { getPgPool } from '../db/postgres';
 import { reportQueue } from '../jobs/report-worker';
 
 import type {
+  ReportActor,
   ReportJob,
   ReportJobData,
+  ReportListOptions,
   ReportRequest,
+  ReportStatus,
 } from '../types/report';
+
+const DEFAULT_LIST_LIMIT = 100;
+const MAX_LIST_LIMIT = 100;
+const REPORT_STATUSES: readonly ReportStatus[] = ['queued', 'processing', 'completed', 'failed'];
+
+function isAdmin(actor: ReportActor): boolean {
+  return actor.role === 'admin';
+}
 
 function rowToJob(row: Record<string, unknown>): ReportJob {
   return {
@@ -25,18 +36,23 @@ function rowToJob(row: Record<string, unknown>): ReportJob {
     rankingCriterion: (row.ranking_criterion as ReportJob['rankingCriterion']) ?? 'total',
     amountBasis: (row.amount_basis as ReportJob['amountBasis']) ?? 'gross',
     reportType: (row.report_type as ReportJob['reportType']) ?? 'full',
+    requestedBy: (row.requested_by as string | null) ?? undefined,
+    errorMessage: (row.error as string | null) ?? undefined,
   };
 }
 
-export async function enqueueReport(request: ReportRequest): Promise<ReportJob> {
+export async function enqueueReport(
+  request: ReportRequest,
+  actor: Pick<ReportActor, 'sub'>
+): Promise<ReportJob> {
   const pool = getPgPool();
 
   const { rows } = await pool.query(
     `INSERT INTO report_jobs(
        period, period_from, period_to, region_ids, province_ids, format,
-       ranking_criterion, amount_basis, report_type, status
+       ranking_criterion, amount_basis, report_type, status, requested_by
      )
-     VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, 'queued')
+     VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, 'queued', $10)
      RETURNING *`,
     [
       request.period,
@@ -48,6 +64,7 @@ export async function enqueueReport(request: ReportRequest): Promise<ReportJob> 
       request.rankingCriterion ?? 'total',
       request.amountBasis ?? 'gross',
       request.reportType ?? 'full',
+      actor.sub,
     ]
   );
   const job = rowToJob(rows[0]);
@@ -85,21 +102,56 @@ export async function enqueueReport(request: ReportRequest): Promise<ReportJob> 
   };
 }
 
-export async function listReports(): Promise<ReportJob[]> {
+/**
+ * Lists report jobs visible to the actor. Admins see every job (including
+ * legacy rows with no requester and scheduler rows); everyone else sees only
+ * the jobs they requested.
+ */
+export async function listReports(
+  actor: ReportActor,
+  options: ReportListOptions = {}
+): Promise<ReportJob[]> {
   const pool = getPgPool();
+  const conditions: string[] = [];
+  const values: unknown[] = [];
+
+  if (!isAdmin(actor)) {
+    values.push(actor.sub);
+    conditions.push(`requested_by = $${values.length}`);
+  }
+  if (options.status && REPORT_STATUSES.includes(options.status)) {
+    values.push(options.status);
+    conditions.push(`status = $${values.length}`);
+  }
+
+  const requestedLimit = options.limit ?? DEFAULT_LIST_LIMIT;
+  const limit = Number.isFinite(requestedLimit)
+    ? Math.min(Math.max(Math.trunc(requestedLimit), 1), MAX_LIST_LIMIT)
+    : DEFAULT_LIST_LIMIT;
+  values.push(limit);
+
+  const where = conditions.length ? `WHERE ${conditions.join(' AND ')} ` : '';
   const { rows } = await pool.query(
-    'SELECT * FROM report_jobs ORDER BY requested_at DESC LIMIT 100'
+    `SELECT * FROM report_jobs ${where}ORDER BY requested_at DESC LIMIT $${values.length}`,
+    values
   );
   return rows.map(rowToJob);
 }
 
-export async function getReport(jobId: string): Promise<ReportJob | undefined> {
+/**
+ * Returns a job only when the actor may see it: admins see any job, others
+ * only their own (a foreign, legacy or scheduler job is reported as missing).
+ */
+export async function getReport(jobId: string, actor: ReportActor): Promise<ReportJob | undefined> {
   const pool = getPgPool();
   const { rows } = await pool.query(
     'SELECT * FROM report_jobs WHERE id = $1',
     [jobId]
   );
-  return rows.length ? rowToJob(rows[0]) : undefined;
+  if (!rows.length) return undefined;
+  const row = rows[0] as Record<string, unknown>;
+  if (!isAdmin(actor) && row.requested_by !== actor.sub) return undefined;
+  return rowToJob(row);
 }
 
 export const reportService = { enqueueReport, listReports, getReport };

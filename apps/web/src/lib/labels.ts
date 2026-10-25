@@ -1,0 +1,72 @@
+/**
+ * Bahasa Indonesia display labels for every enum the UI renders.
+ *
+ * Raw enum values (API/status identifiers) must never be rendered directly;
+ * look them up here instead so each enum has exactly one label map.
+ */
+import type { ApprovalStatus } from "../types/approval";
+import type { ReportingStatus } from "../types/analytics";
+import type { LeagueItem, WatchlistItem } from "../types/fiscal";
+import type { ReportStatus } from "../types/report";
+import type { UploadStatus, ValidationSeverity } from "../types/upload";
+
+export const UPLOAD_STATUS_LABELS: Record<UploadStatus, string> = {
+  queued: "Dalam antrean",
+  processing: "Membaca berkas",
+  parsing: "Membaca berkas",
+  parsed: "Berkas selesai dibaca",
+  awaiting_confirmation: "Menunggu konfirmasi",
+  committing: "Menyimpan data",
+  persisted: "Tersimpan",
+  confirmed: "Tersimpan",
+  failed: "Gagal diproses",
+  cancelled: "Dibatalkan"
+};
+
+export type ReportDisplayStatus = ReportStatus | "expired";
+
+export const REPORT_STATUS_LABELS: Record<ReportDisplayStatus, string> = {
+  queued: "Antrean",
+  processing: "Diproses",
+  completed: "Selesai",
+  failed: "Gagal",
+  expired: "Kedaluwarsa"
+};
+
+export const APPROVAL_STATUS_LABELS: Record<ApprovalStatus, string> = {
+  draft: "Draft",
+  under_review: "Dalam Tinjauan",
+  approved: "Disetujui",
+  published: "Dipublikasikan"
+};
+
+export type PeriodLockState = "locked" | "unlocked";
+
+export const PERIOD_LOCK_LABELS: Record<PeriodLockState, string> = {
+  locked: "Terkunci",
+  unlocked: "Tidak terkunci"
+};
+
+export const REPORTING_STATUS_LABELS: Record<ReportingStatus, string> = {
+  Reporting: "Melapor",
+  Missing: "Belum melapor",
+  Delayed: "Terlambat"
+};
+
+export const LEAGUE_TIER_LABELS: Record<LeagueItem["tier"], string> = {
+  gold: "Emas",
+  silver: "Perak",
+  bronze: "Perunggu"
+};
+
+export const RISK_CATEGORY_LABELS: Record<WatchlistItem["category"], string> = {
+  red: "Merah",
+  orange: "Oranye",
+  green: "Hijau"
+};
+
+export const VALIDATION_SEVERITY_LABELS: Record<ValidationSeverity, string> = {
+  error: "Kesalahan",
+  warning: "Peringatan",
+  info: "Info"
+};

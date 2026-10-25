@@ -156,7 +156,7 @@ function devMockServerPlugin(): Plugin {
           res.setHeader("Content-Type", "application/json");
           if (!region) {
             res.statusCode = 404;
-            res.end(JSON.stringify({ error: "Region not found" }));
+            res.end(JSON.stringify({ error: "Wilayah tidak ditemukan" }));
             return;
           }
 

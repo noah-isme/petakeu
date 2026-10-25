@@ -23,7 +23,7 @@ export function TrendSparkline({ data }: TrendSparklineProps) {
           </defs>
           <XAxis dataKey="period" />
           <YAxis tickFormatter={(value) => `Rp ${Number(value).toLocaleString("id-ID")}`} width={120} />
-          <Tooltip formatter={(value: number) => `Rp ${value.toLocaleString("id-ID")}`} />
+          <Tooltip formatter={(value) => `Rp ${Number(value ?? 0).toLocaleString("id-ID")}`} />
           <Area type="monotone" dataKey="amount" stroke="#2563eb" fill="url(#trend)" />
         </AreaChart>
       </ResponsiveContainer>

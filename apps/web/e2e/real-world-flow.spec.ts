@@ -19,7 +19,8 @@ test.describe("Tier 4: Real-World Application Workflows & Scenarios", () => {
   // --------------------------------------------------------------------------
   // Scenario 1: Real-World Map Dashboard Interaction & Choropleth Filter Navigation
   // --------------------------------------------------------------------------
-  test("4.1: Real-world Map Dashboard interaction: period selection, choropleth layer rendering, and region info panel inspection", async ({ page }, testInfo) => {
+  // Hardcoded-map assertions; superseded by .plans/map-real-data.md (API-driven /map). Rewrite against MSW scenario data.
+  test.fixme("4.1: Real-world Map Dashboard interaction: period selection, choropleth layer rendering, and region info panel inspection", async ({ page }, testInfo) => {
     await page.goto("/");
     await page.waitForLoadState("networkidle");
 

@@ -1,0 +1,145 @@
+# Bahasa Indonesia sweep allow-list (plan Step 5.5, gate 1).
+#
+# Gate 1 is the stop-word detector below. Every hit must be translated or
+# listed here; the gate is "grep hits minus allow-list = 0". Each non-comment
+# line is the exact text `grep -o` prints after `path:line:` (leading/trailing
+# spaces are significant). Re-run from the repo root:
+#
+#   grep -rnoiE "(>|\"|'|\`)[^<>\"'\`{}]*\b(the|and|or|of|to|for|with|from|is|are|not|no|yes|loading|error|failed|success|retry|refresh|download|upload|search|submit|save|cancel|close|open|view|details|status|pending|queued|completed|processing|draft|approved|published|locked|unlocked|reported|missing|delayed|connected|latency|cache|precision)\b[^<>\"'\`{}]*(<|\"|'|\`)" apps/web/src --include=*.tsx --include=*.ts --exclude-dir=mocks --exclude-dir=__tests__ \
+#     | cut -d: -f3- | sort -u \
+#     | grep -vxF -f <(grep -v -e '^#' -e '^$' apps/web/src/lib/i18n-allowlist.txt)
+#
+# The last command must print nothing.
+#
+# Brand/technical tokens allowed in copy without listing each sentence:
+# PostGIS, PostgreSQL, Redis, BullMQ, MinIO, PDF, Excel, CSV, React, Vite,
+# Leaflet, Recharts, Node.js, Express, Zod, GeoJSON, IRF, KPI, BPS, JWT, API,
+# "materialized view", DefisitWatch, RankFin.
+
+
+# --- Identifiers: enum values, query keys, URL params, route keys, input types, test ids, import paths (never rendered as copy)
+"../../types/saved-view"
+"../../types/upload"
+"../types/saved-view"
+"../types/upload"
+"./upload-workflow"
+"approved"
+"audit-from"
+"audit-to"
+"completed"
+"delayed"
+"draft"
+"error"
+"failed"
+"from"
+"loading"
+"locked"
+"missing"
+"missing-data"
+"pending"
+"period-locked-badge"
+"processing"
+"published"
+"queued"
+"reported"
+"saved-view-item"
+"search"
+"status"
+"submit"
+"success"
+"targets-locked"
+"to"
+"unlocked"
+"upload"
+"upload-approval-status"
+"upload-confirm-error"
+"upload-error"
+"upload-file"
+"upload-form"
+"upload-locked-notice"
+"upload-progress"
+"upload-progress__bar"
+"upload-rows"
+"upload-rows-all"
+"upload-scope-notice"
+"upload-scope-warning"
+"upload-validation-summary"
+"upload.created"
+'action-download-template'
+'action-view-analytics'
+'download-template'
+'view-analytics'
+`details.lockedPeriods`
+`from`
+`to`
+`validators/saved-view.ts`
+
+# --- Raw enum identifiers compared in code; rendered only through lib/labels.ts ("Draft" is also the plan-specified Indonesian approval label)
+"Delayed"
+"Draft"
+"Missing"
+
+# --- Tailwind/CSS class strings
+"absolute inset-0 bg-gradient-to-br from-white/40 to-transparent pointer-events-none"
+"absolute inset-x-0 bottom-0 h-1 bg-gradient-to-r from-emerald-500/80 via-sky-400/60 to-transparent"
+"bg-gradient-to-br from-amber-50 to-orange-50 border-amber-200 hover:shadow-amber-100"
+"bg-gradient-to-br from-blue-50 to-indigo-50 border-blue-200 hover:shadow-blue-100"
+"bg-gradient-to-br from-green-50 to-emerald-50 border-green-200 hover:shadow-green-100"
+"bg-gradient-to-br from-purple-50 to-violet-50 border-purple-200 hover:shadow-purple-100"
+"bg-gradient-to-br from-red-50 to-rose-50 border-red-200 hover:shadow-red-100"
+"border-transparent bg-success text-success-foreground hover:bg-success/80"
+"fixed bottom-6 right-6 flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-3 text-sm font-medium text-white shadow-lg animate-in slide-in-from-bottom-4"
+"inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:border-emerald-300 hover:text-emerald-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:cursor-not-allowed disabled:opacity-40"
+"inline-flex items-center gap-2 rounded-full bg-emerald-700 px-5 py-2.5 text-xs font-bold text-white transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50"
+"rounded-full border border-slate-200 bg-white px-3 py-1 font-bold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+"sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-lg focus:bg-emerald-700 focus:px-4 focus:py-2 focus:text-sm focus:font-bold focus:text-white"
+"status-banner bg-blue-50 border border-blue-200 rounded-lg p-4 mt-6"
+
+# --- Code fragments and developer comments (JSDoc/inline), not rendered
+" : UPLOAD_STATUS_LABELS[status] ?? "
+" : status ?? "
+" chip: when the displayed data last changed (`
+" dropdown: save the current page'
+" || draft.trim() === "
+" || job.status === "
+" || status === "
+", review || status === "
+", status !== "
+"].includes(status)) return "
+"map-overlay error"
+', icon: Download, path: '
+'Failed to load recent searches'
+'s identity and region scope (`
+'s scope set; refreshes the list, the user detail and `
+> cell?.status === "
+> job.status === "
+> setDebouncedSearch(search.trim().toLocaleLowerCase("
+` : errorMessage(error, "
+` and `
+` data: the choropleth query for the header'
+` here (not `
+` if it is a month with data (old `
+` of `
+` of the requester (`
+` with `
+` with a sort button and `
+`, not `
+`. Missing or non-finite values render "
+
+# --- Indonesian copy that happens to contain a stop word ("status" is Indonesian too)
+"Filter status persetujuan"
+"Konfirmasi gagal. Periksa status terbaru lalu gunakan tombol coba lagi."
+"Status pelaporan setiap kabupaten/kota: Melapor, Terlambat, atau Belum melapor."
+>Cek Status Sistem<
+>Detail status belum tersedia.<
+>Pembatalan gagal. Status mungkin berubah di sesi lain; coba lagi setelah memuat status.<
+>Status Data<
+>Status diperbarui otomatis selama ada laporan yang sedang diproses.<
+>Status:<
+>Status<
+>Tidak ada daerah dalam status waspada.<
+"Tembolok Redis & agregasi materialized view"
+
+# --- Audit filter placeholders that show literal audit `action` / `resource` values to type (identifiers stored in audit_logs)
+"upload atau export"
+"upload atau report"

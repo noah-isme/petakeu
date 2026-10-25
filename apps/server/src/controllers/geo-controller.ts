@@ -15,6 +15,12 @@ const getChoropleth = asyncHandler(async (req: Request, res: Response) => {
   res.json(payload);
 });
 
+const getPeriods = asyncHandler(async (_req: Request, res: Response) => {
+  const data = await geoService.listPeriods();
+  res.json({ data });
+});
+
 export const geoController = {
-  getChoropleth
+  getChoropleth,
+  getPeriods
 };

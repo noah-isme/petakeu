@@ -3,6 +3,21 @@ import multer from "multer";
 
 import { AppError } from "./app-error";
 
+const CHECK_VIOLATION = "23514";
+const PERIOD_LOCK_TRIGGER_MESSAGE = /^Fiscal period (\d{4}-\d{2}) is locked/;
+
+/**
+ * Safety net for the `migrations/006` lock triggers: a write that slipped past
+ * the service pre-checks raises `check_violation` with "Fiscal period YYYY-MM is
+ * locked". Only that message maps to 409; other check violations stay 500.
+ */
+export function lockedPeriodFromDbError(err: unknown): string | null {
+  if (!err || typeof err !== "object") return null;
+  const { code, message } = err as { code?: unknown; message?: unknown };
+  if (code !== CHECK_VIOLATION || typeof message !== "string") return null;
+  return PERIOD_LOCK_TRIGGER_MESSAGE.exec(message)?.[1] ?? null;
+}
+
 export function errorHandler(err: unknown, _req: Request, res: Response, _next: NextFunction) {
   if (err instanceof AppError) {
     res.status(err.statusCode).json({
@@ -21,6 +36,15 @@ export function errorHandler(err: unknown, _req: Request, res: Response, _next: 
     return;
   }
 
+  const lockedPeriod = lockedPeriodFromDbError(err);
+  if (lockedPeriod) {
+    res.status(409).json({
+      error: `Periode ${lockedPeriod} telah dikunci oleh admin.`,
+      details: { lockedPeriods: [lockedPeriod] },
+    });
+    return;
+  }
+
   console.error("[petakeu] Unhandled error:", err);
-  res.status(500).json({ error: "Internal Server Error" });
+  res.status(500).json({ error: "Terjadi kesalahan pada server" });
 }

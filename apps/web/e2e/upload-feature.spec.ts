@@ -32,14 +32,15 @@ test.describe("Upload Feature & File Processing", () => {
     // Verify toast success & summary box appear (.first() handles any duplicate toast notifications)
     await expect(page.getByText("Unggah berhasil diproses.").first()).toBeVisible();
     await expect(page.getByText("Validasi Berkas Berhasil").first()).toBeVisible();
-    await expect(page.getByText("186 baris").first()).toBeVisible();
+    // Row count comes from the staged-rows API (MSW stages one row for this CSV), never a hardcoded figure.
+    await expect(page.getByTestId("upload-validation-summary")).toHaveText("Validasi Berkas Berhasil (1 baris)");
 
     // Take screenshot of Upload Success & Summary
     const screenshotPath = path.join(SCREENSHOT_DIR, `09-upload-success-summary-${testInfo.project.name}.png`);
     await page.screenshot({ path: screenshotPath, fullPage: true });
 
-    // Click "Lihat Baris Error" details button with force: true
-    const errorDetailsBtn = page.locator('button:has-text("Lihat Baris Error")').first();
+    // Click "Lihat Rincian Validasi" details button with force: true
+    const errorDetailsBtn = page.locator('button:has-text("Lihat Rincian Validasi")').first();
     await errorDetailsBtn.click({ force: true });
 
     // Verify error detail table is expanded
@@ -58,16 +59,12 @@ test.describe("Upload Feature & File Processing", () => {
   });
 
   test("should show error toast when invalid file extension is selected (.pdf)", async ({ page }, testInfo) => {
-    // Trigger invalid pdf file selection using browser DataTransfer API
-    await page.evaluate(() => {
-      const input = document.querySelector('input[type="file"]') as HTMLInputElement;
-      if (input) {
-        const file = new File(["%PDF-1.4 mock pdf content"], "invalid-doc.pdf", { type: "application/pdf" });
-        const dataTransfer = new DataTransfer();
-        dataTransfer.items.add(file);
-        input.files = dataTransfer.files;
-        input.dispatchEvent(new Event("change", { bubbles: true }));
-      }
+    // Use Playwright's file-input API so Chromium does not filter the PDF
+    // against the input's accept attribute before React receives the event.
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "invalid-doc.pdf",
+      mimeType: "application/pdf",
+      buffer: Buffer.from("%PDF-1.4 mock pdf content")
     });
 
     // Verify Toast error notification (.first() handles any duplicate toast notifications)

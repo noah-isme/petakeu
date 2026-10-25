@@ -9,5 +9,7 @@ analyticsRouter.get('/overview', requireAuth, requireRole('viewer'), analyticsCo
 analyticsRouter.get('/rankings', requireAuth, requireRole('viewer'), analyticsController.getRankings);
 analyticsRouter.get('/reporting-matrix', requireAuth, requireRole('viewer'), analyticsController.getReportingMatrix);
 analyticsRouter.get('/reporting-matrix/:regionId/:period', requireAuth, requireRole('viewer'), analyticsController.getReportingMatrixDetail);
+analyticsRouter.put('/reporting-matrix/:regionId/:period/note', requireAuth, requireRole('operator'), analyticsController.upsertReportingNote);
+analyticsRouter.delete('/reporting-matrix/:regionId/:period/note', requireAuth, requireRole('operator'), analyticsController.deleteReportingNote);
 analyticsRouter.get('/targets', requireAuth, requireRole('viewer'), analyticsController.listTargets);
 analyticsRouter.post('/targets', requireAuth, requireRole('operator'), analyticsController.registerTarget);

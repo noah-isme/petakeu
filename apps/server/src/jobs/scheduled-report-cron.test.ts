@@ -90,6 +90,11 @@ describe("scheduled report runtime", () => {
     expect(second.duplicate).toBe(true);
     expect(queue.add).toHaveBeenCalledTimes(1);
     expect(queue.add.mock.calls[0]?.[1]).toMatchObject({ cadence: "monthly", period: "2026-07" });
+    const insertCall = db.query.mock.calls.find(([sql]) => String(sql).includes("INSERT INTO report_jobs")) as
+      | [string, unknown[]]
+      | undefined;
+    expect(insertCall?.[0]).toContain("requested_by");
+    expect(insertCall?.[1]?.[3]).toBe("system:scheduler");
   });
 
   it("queues email only for completed scheduled report jobs", async () => {

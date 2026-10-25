@@ -8,6 +8,7 @@ coverage
 *.log
 uploads
 reports
+!apps/web/src/components/reports/
 .turbo
 *.tsbuildinfo
 /apps/web/.vite-config/

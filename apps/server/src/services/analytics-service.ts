@@ -4,6 +4,11 @@ import { AppError } from '../utils/app-error';
 import { logger } from '../utils/logger';
 import { addMonths } from '../validators/analytics';
 
+import { assertFiscalPeriodUnlocked } from './approval-service';
+import { logAudit } from './audit-service';
+import { assertRegionsInScope } from './scope-service';
+
+import type { ScopeActor } from '../types/approval';
 import type {
   AnalyticsMonthlyTrendPoint,
   AnalyticsRanking,
@@ -20,6 +25,8 @@ import type {
   RevenueTargetInput,
   ReportingMatrix,
   ReportingMatrixDetail,
+  ReportingMatrixNote,
+  ReportingNoteAuditContext,
   ReportingMatrixRegion,
   ReportingMatrixStatus,
   ValidationFinding,
@@ -37,6 +44,9 @@ interface RegionalAggregateRow {
   province_id: string | null;
   province_name: string | null;
   current_actual: string | number | null;
+  current_gross: string | number | null;
+  current_share: string | number | null;
+  current_net: string | number | null;
   previous_month_actual: string | number | null;
   previous_year_actual: string | number | null;
   current_target: string | number | null;
@@ -65,6 +75,7 @@ interface MatrixRow {
   net_amount: string | number | null;
   target_amount: string | number | null;
   has_validation_warnings: boolean | null;
+  has_note?: boolean | null;
 }
 
 interface MatrixDetailRow {
@@ -83,6 +94,15 @@ interface MatrixDetailRow {
   imported_by: string | null;
   imported_at: string | Date | null;
   validation_findings: unknown;
+  note?: string | null;
+  note_updated_by?: string | null;
+  note_updated_at?: string | Date | null;
+}
+
+interface ReportingNoteRow {
+  note: string;
+  updated_by: string;
+  updated_at: string | Date;
 }
 
 interface RankingRow {
@@ -294,6 +314,9 @@ function buildRegionalAggregateQuery(params: AnalyticsOverviewParams): { sql: st
         SELECT
           m.region_id,
           SUM(${amount}) FILTER (WHERE m.period = $1::date) AS current_actual,
+          SUM(${amountExpression('m', 'gross')}) FILTER (WHERE m.period = $1::date) AS current_gross,
+          SUM(${amountExpression('m', 'share')}) FILTER (WHERE m.period = $1::date) AS current_share,
+          SUM(${amountExpression('m', 'net')}) FILTER (WHERE m.period = $1::date) AS current_net,
           SUM(${amount}) FILTER (WHERE m.period = $4::date) AS previous_month_actual,
           SUM(${amount}) FILTER (WHERE m.period = $5::date) AS previous_year_actual,
           SUM(${amount}) FILTER (WHERE m.period BETWEEN $2::date AND $3::date) AS range_actual,
@@ -323,6 +346,9 @@ function buildRegionalAggregateQuery(params: AnalyticsOverviewParams): { sql: st
         p.id::text AS province_id,
         p.name AS province_name,
         COALESCE(a.current_actual, 0) AS current_actual,
+        COALESCE(a.current_gross, 0) AS current_gross,
+        COALESCE(a.current_share, 0) AS current_share,
+        COALESCE(a.current_net, 0) AS current_net,
         COALESCE(a.previous_month_actual, 0) AS previous_month_actual,
         COALESCE(a.previous_year_actual, 0) AS previous_year_actual,
         COALESCE(t.current_target, 0) AS current_target,
@@ -409,7 +435,8 @@ function buildMatrixQuery(params: AnalyticsOverviewParams): { sql: string; value
           WHEN jsonb_typeof(COALESCE(payment.meta->'validationFindings', payment.meta->'validation_findings', payment.meta->'validationWarnings', '[]'::jsonb)) = 'array'
             THEN jsonb_array_length(COALESCE(payment.meta->'validationFindings', payment.meta->'validation_findings', payment.meta->'validationWarnings', '[]'::jsonb)) > 0
           ELSE FALSE
-        END AS has_validation_warnings
+        END AS has_validation_warnings,
+        (note.id IS NOT NULL) AS has_note
       FROM regions r
       LEFT JOIN regions p ON p.id = r.parent_id
       CROSS JOIN months
@@ -421,6 +448,9 @@ function buildMatrixQuery(params: AnalyticsOverviewParams): { sql: string; value
       LEFT JOIN revenue_targets t
         ON t.region_id = r.id
        AND t.period = months.period
+      LEFT JOIN reporting_matrix_notes note
+        ON note.region_id = r.id
+       AND note.period = months.period
       LEFT JOIN LATERAL (
         SELECT p.meta
         FROM payments p
@@ -486,6 +516,9 @@ function buildProvinceComparison(rows: RegionalAggregateRow[]): AnalyticsProvinc
       provinceId: asOptionalString(row.province_id),
       provinceName: row.province_name ?? 'Unknown province',
       actual: 0,
+      grossAmount: 0,
+      shareAmount: 0,
+      netAmount: 0,
       target: 0,
       variance: 0,
       achievementPercentage: 0,
@@ -495,6 +528,9 @@ function buildProvinceComparison(rows: RegionalAggregateRow[]): AnalyticsProvinc
     };
 
     current.actual += asNumber(row.current_actual);
+    current.grossAmount += asNumber(row.current_gross);
+    current.shareAmount += asNumber(row.current_share);
+    current.netAmount += asNumber(row.current_net);
     current.target += asNumber(row.current_target);
     current.expectedRegencies += 1;
     if (asNumber(row.current_reported) > 0) current.reportedRegencies += 1;
@@ -549,6 +585,7 @@ function buildReportingMatrix(rows: MatrixRow[], from: string, to: string, now: 
       shareAmount: row.share_amount === null || row.share_amount === undefined ? null : asNumber(row.share_amount),
       netAmount: row.net_amount === null || row.net_amount === undefined ? null : asNumber(row.net_amount),
       hasValidationWarnings: Boolean(row.has_validation_warnings),
+      hasNote: Boolean(row.has_note),
     });
     if (status === 'reported') reported += 1;
     if (status === 'missing') missing += 1;
@@ -894,6 +931,21 @@ function mapMatrixDetail(row: MatrixDetailRow, now: Date = new Date()): Reportin
         }
       : null,
     validationFindings: findings,
+    note: row.note
+      ? {
+          note: row.note,
+          updatedBy: row.note_updated_by ?? '',
+          updatedAt: row.note_updated_at ? new Date(row.note_updated_at).toISOString() : '',
+        }
+      : null,
+  };
+}
+
+function mapReportingNote(row: ReportingNoteRow): ReportingMatrixNote {
+  return {
+    note: row.note,
+    updatedBy: row.updated_by,
+    updatedAt: new Date(row.updated_at).toISOString(),
   };
 }
 
@@ -933,13 +985,18 @@ export async function getReportingMatrixDetail(regionId: string, period: string)
         u.filename,
         COALESCE(u.created_by, payment.meta->>'importedBy', payment.meta->>'imported_by') AS imported_by,
         COALESCE(u.created_at, payment.updated_at) AS imported_at,
-        COALESCE(findings.findings, payment.meta->'validationFindings', payment.meta->'validation_findings', payment.meta->'validationWarnings', '[]'::jsonb) AS validation_findings
+        COALESCE(findings.findings, payment.meta->'validationFindings', payment.meta->'validation_findings', payment.meta->'validationWarnings', '[]'::jsonb) AS validation_findings,
+        note.note,
+        note.updated_by AS note_updated_by,
+        note.updated_at AS note_updated_at
       FROM regions r
       LEFT JOIN regions p ON p.id = r.parent_id
       LEFT JOIN mv_payments_with_cut m
         ON m.region_id = r.id AND m.period = ($2 || '-01')::date
       LEFT JOIN revenue_targets t
         ON t.region_id = r.id AND t.period = ($2 || '-01')::date
+      LEFT JOIN reporting_matrix_notes note
+        ON note.region_id = r.id AND note.period = ($2 || '-01')::date
       LEFT JOIN LATERAL (
         SELECT
           SUM(COALESCE(pmt.gross_amount, pmt.amount)) AS gross_amount,
@@ -977,12 +1034,106 @@ export async function getReportingMatrixDetail(regionId: string, period: string)
   );
 
   if (result.rows.length === 0) {
-    throw new AppError('Region not found', 404);
+    throw new AppError('Wilayah tidak ditemukan', 404);
   }
   return mapMatrixDetail(result.rows[0]);
 }
 
-export async function registerTarget(input: RevenueTargetInput, userId: string): Promise<RevenueTarget> {
+function reportingNoteResourceId(regionId: string, period: string): string {
+  return `${regionId}:${period}`;
+}
+
+/**
+ * Create or replace the note for one reporting-matrix cell. Region-scope
+ * enforcement (`assertRegionsInScope`) is applied by the controller before this
+ * call. No period-lock check: notes explain locked or missing data.
+ */
+export async function upsertReportingNote(
+  regionId: string,
+  period: string,
+  note: string,
+  userId: string,
+  audit: ReportingNoteAuditContext,
+): Promise<ReportingMatrixNote> {
+  const result = await getPgPool().query<ReportingNoteRow>(
+    `
+      INSERT INTO reporting_matrix_notes (region_id, period, note, created_by, updated_by)
+      SELECT $1::uuid, $2::date, $3::text, $4::text, $4::text
+      FROM regions
+      WHERE id = $1::uuid
+      ON CONFLICT (region_id, period)
+      DO UPDATE SET
+        note = EXCLUDED.note,
+        updated_by = EXCLUDED.updated_by,
+        updated_at = NOW()
+      RETURNING note, updated_by, updated_at
+    `,
+    [regionId, periodDate(period), note, userId],
+  );
+
+  if (result.rows.length === 0) {
+    throw new AppError('Wilayah tidak ditemukan', 404);
+  }
+
+  await invalidateAnalyticsCache();
+  await logAudit({
+    event: 'reporting_note',
+    action: 'upsert',
+    endpoint: audit.endpoint,
+    method: audit.method,
+    user_id: userId,
+    resource: 'reporting_matrix_note',
+    resource_id: reportingNoteResourceId(regionId, period),
+    status_code: 200,
+    ip_address: audit.ipAddress,
+    user_agent: audit.userAgent,
+    details: { note },
+  });
+  return mapReportingNote(result.rows[0]);
+}
+
+/** Delete the note for one reporting-matrix cell; 404 when no note exists. */
+export async function deleteReportingNote(
+  regionId: string,
+  period: string,
+  userId: string,
+  audit: ReportingNoteAuditContext,
+): Promise<void> {
+  const result = await getPgPool().query<{ note: string }>(
+    `
+      DELETE FROM reporting_matrix_notes
+      WHERE region_id = $1::uuid AND period = $2::date
+      RETURNING note
+    `,
+    [regionId, periodDate(period)],
+  );
+
+  if (result.rows.length === 0) {
+    throw new AppError('Catatan tidak ditemukan', 404);
+  }
+
+  await invalidateAnalyticsCache();
+  await logAudit({
+    event: 'reporting_note',
+    action: 'delete',
+    endpoint: audit.endpoint,
+    method: audit.method,
+    user_id: userId,
+    resource: 'reporting_matrix_note',
+    resource_id: reportingNoteResourceId(regionId, period),
+    status_code: 204,
+    ip_address: audit.ipAddress,
+    user_agent: audit.userAgent,
+    details: { note: result.rows[0].note },
+  });
+}
+
+export async function registerTarget(input: RevenueTargetInput, actor: ScopeActor): Promise<RevenueTarget> {
+  const userId = actor.id;
+  // Region scope (Step 5.3): scoped operators only for their regions; admin/unscoped unrestricted.
+  await assertRegionsInScope(actor, [input.regionId]);
+  // 409 with the Indonesian lock message before the revenue_targets trigger fires.
+  await assertFiscalPeriodUnlocked(input.period);
   const pool = getPgPool();
   const result = await pool.query<TargetRow>(
     `
@@ -1019,7 +1170,7 @@ export async function registerTarget(input: RevenueTargetInput, userId: string):
   );
 
   if (result.rows.length === 0) {
-    throw new AppError('Region not found', 404);
+    throw new AppError('Wilayah tidak ditemukan', 404);
   }
 
   await invalidateAnalyticsCache();
@@ -1107,6 +1258,8 @@ export const analyticsService = {
   getRankings,
   getReportingMatrix,
   getReportingMatrixDetail,
+  upsertReportingNote,
+  deleteReportingNote,
   registerTarget,
   listTargets,
   invalidateAnalyticsCache,

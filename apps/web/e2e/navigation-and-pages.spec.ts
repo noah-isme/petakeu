@@ -58,7 +58,7 @@ test.describe("Navigation and Page Layout Visual Tests", () => {
     await aboutBtn.click();
 
     // Verify About Page elements
-    await expect(page.getByText("Enterprise Platform").first()).toBeVisible();
+    await expect(page.getByText("Platform Internal").first()).toBeVisible();
 
     // Take screenshot of About Page
     const screenshotPath = path.join(SCREENSHOT_DIR, `04-about-page-${testInfo.project.name}.png`);

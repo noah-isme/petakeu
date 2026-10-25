@@ -165,7 +165,10 @@ describe('Empirical Lifecycle & Connection Teardown Challenge', () => {
 
       const activeTcpSockets = tcpSockets.filter((s: unknown) => {
         const socket = s as { destroyed?: boolean; _handle?: unknown; remotePort?: number };
-        return socket.destroyed === false && socket._handle !== null;
+        // Vitest keeps its stdio/IPC sockets open while the assertion runs;
+        // only count live network sockets that could retain an application
+        // connection to PostgreSQL, Redis, or the HTTP listener.
+        return socket.destroyed === false && socket._handle !== null && typeof socket.remotePort === 'number';
       });
 
       expect(activeTcpSockets.length).toBe(0);

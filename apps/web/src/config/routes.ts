@@ -1,10 +1,13 @@
 import {
   BarChart3,
+  ClipboardCheck,
   FileEdit,
   FileText,
   Info,
   Map as MapIcon,
+  MapPinned,
   ShieldCheck,
+  Target,
   UploadCloud,
   type LucideIcon
 } from "lucide-react";
@@ -12,7 +15,7 @@ import {
 import type { UserRole } from "../lib/auth";
 
 /** Stable page identifiers used by the sidebar, route guards, and page titles. */
-export type AppRouteKey = "map" | "analytics" | "reports" | "upload" | "about" | "audit" | "report-builder";
+export type AppRouteKey = "map" | "analytics" | "reports" | "upload" | "about" | "audit" | "report-builder" | "approvals" | "targets" | "region-scopes";
 
 export interface AppRouteDefinition {
   key: AppRouteKey;
@@ -70,7 +73,7 @@ export const APP_ROUTES: readonly AppRouteDefinition[] = [
     key: "about",
     path: "/about",
     label: "Tentang Petakeu",
-    title: "Tentang Petakeu — Telemetri & PostGIS",
+    title: "Tentang Petakeu — Arsitektur & Fitur",
     icon: Info,
     section: "tools",
     minimumRole: "public"
@@ -87,9 +90,36 @@ export const APP_ROUTES: readonly AppRouteDefinition[] = [
   {
     key: "report-builder",
     path: "/admin/report-builder",
-    label: "Report Builder",
-    title: "Report Template Builder",
+    label: "Penyusun Laporan",
+    title: "Penyusun Templat Laporan",
     icon: FileEdit,
+    section: "tools",
+    minimumRole: "admin"
+  },
+  {
+    key: "approvals",
+    path: "/admin/approvals",
+    label: "Persetujuan",
+    title: "Persetujuan Unggahan & Kunci Periode",
+    icon: ClipboardCheck,
+    section: "tools",
+    minimumRole: "admin"
+  },
+  {
+    key: "targets",
+    path: "/admin/targets",
+    label: "Target Pendapatan",
+    title: "Target Pendapatan per Wilayah",
+    icon: Target,
+    section: "tools",
+    minimumRole: "admin"
+  },
+  {
+    key: "region-scopes",
+    path: "/admin/region-scopes",
+    label: "Cakupan Wilayah",
+    title: "Cakupan Wilayah Operator",
+    icon: MapPinned,
     section: "tools",
     minimumRole: "admin"
   }

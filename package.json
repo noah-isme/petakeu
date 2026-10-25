@@ -24,11 +24,12 @@
     "loadtest:choropleth": "node scripts/run-choropleth-load.mjs"
   },
   "devDependencies": {
-    "@types/node": "^20.12.7",
-    "turbo": "^1.13.4",
-    "tsx": "^4.19.0"
+    "@types/node": "^20.19.43",
+    "eslint-import-resolver-typescript": "^4.4.5",
+    "tsx": "^4.23.12",
+    "turbo": "^2.10.12"
   },
   "engines": {
-    "node": ">=18.17"
+    "node": ">=18.19"
   }
 }

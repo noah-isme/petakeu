@@ -7,6 +7,7 @@ import { geoController } from "./geo-controller";
 vi.mock("../services/geo-service", () => ({
   geoService: {
     buildChoropleth: vi.fn().mockResolvedValue({ type: "FeatureCollection", features: [], metadata: {} }),
+    listPeriods: vi.fn().mockResolvedValue(["2026-09", "2026-08"]),
   },
 }));
 
@@ -58,3 +59,13 @@ describe("geoController.getChoropleth redaction", () => {
   });
 });
 
+describe("geoController.getPeriods", () => {
+  it("wraps the period list in a data envelope", async () => {
+    const res = { json: vi.fn() };
+    const next = vi.fn();
+    geoController.getPeriods({ query: {} } as never, res as never, next);
+    await new Promise(setImmediate);
+    expect(next).not.toHaveBeenCalled();
+    expect(res.json).toHaveBeenCalledWith({ data: ["2026-09", "2026-08"] });
+  });
+});

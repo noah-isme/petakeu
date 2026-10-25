@@ -18,6 +18,12 @@ export interface AuthPayload {
   sub: string;
   email?: string;
   role?: Role;
+  /**
+   * Optional region-scope claim (ADR-007): region UUIDs (`regions.id`), never BPS
+   * codes. It can only NARROW the DB scope in `user_region_scopes`; it never
+   * grants anything on its own (see scope-service).
+   */
+  regionIds?: string[];
   iat?: number;
   exp?: number;
 }
@@ -46,22 +52,44 @@ export function hasMinimumRole(actualRole: unknown, requiredRole: string): boole
   return ROLE_HIERARCHY[actualRole] >= ROLE_HIERARCHY[requiredRole];
 }
 
-function isAuthPayload(value: unknown): value is AuthPayload {
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** A present `regionIds` claim must be an array of region UUID strings. */
+function isRegionIdsClaim(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === 'string' && UUID_PATTERN.test(item));
+}
+
+/**
+ * `sub` values starting with this prefix are reserved for server-internal actors
+ * (e.g. `system:scheduler`, the owner of scheduled report jobs). No JWT may claim one,
+ * otherwise a token could read or act on records owned by the system.
+ */
+export const RESERVED_SUB_PREFIX = 'system:';
+
+export function isAuthPayload(value: unknown): value is AuthPayload {
   if (!value || typeof value !== 'object') {
     return false;
   }
 
   const payload = value as Record<string, unknown>;
-  return typeof payload.sub === 'string' && payload.sub.length > 0 && isRole(payload.role);
+  if (Object.prototype.hasOwnProperty.call(payload, 'regionIds') && !isRegionIdsClaim(payload.regionIds)) {
+    return false;
+  }
+  return (
+    typeof payload.sub === 'string' &&
+    payload.sub.length > 0 &&
+    !payload.sub.startsWith(RESERVED_SUB_PREFIX) &&
+    isRole(payload.role)
+  );
 }
 
 function assertUserRole(req: Request): Role {
   if (!req.user) {
-    throw new AppError('Unauthorized', 401);
+    throw new AppError('Tidak terautentikasi', 401);
   }
 
   if (!isRole(req.user.role)) {
-    throw new AppError('Invalid or missing role', 403);
+    throw new AppError('Peran tidak valid atau tidak ada', 403);
   }
 
   return req.user.role;
@@ -88,20 +116,20 @@ export function requireAuth(
 
   const header = req.headers.authorization;
   if (!header || !header.startsWith('Bearer ')) {
-    return next(new AppError('Missing or invalid Authorization header', 401));
+    return next(new AppError('Header Authorization tidak ada atau tidak valid', 401));
   }
 
   const token = header.slice(7);
   try {
     const payload = jwt.verify(token, AUTH_SECRET);
     if (!isAuthPayload(payload)) {
-      return next(new AppError('Invalid authentication claims', 401));
+      return next(new AppError('Klaim autentikasi tidak valid', 401));
     }
 
     req.user = payload;
     next();
   } catch (err) {
-    next(new AppError('Invalid or expired token', 401));
+    next(new AppError('Token tidak valid atau kedaluwarsa', 401));
   }
 }
 
@@ -115,7 +143,7 @@ function requireAllowList(roles: readonly string[]) {
     }
 
     if (!roles.every(isRole) || !roles.includes(actualRole)) {
-      return next(new AppError('Insufficient permissions', 403));
+      return next(new AppError('Peran Anda tidak memiliki izin untuk tindakan ini', 403));
     }
 
     next();
@@ -141,7 +169,7 @@ export function requireRole(role: string | readonly string[]) {
     }
 
     if (!hasMinimumRole(actualRole, role)) {
-      return next(new AppError('Insufficient permissions', 403));
+      return next(new AppError('Peran Anda tidak memiliki izin untuk tindakan ini', 403));
     }
 
     next();

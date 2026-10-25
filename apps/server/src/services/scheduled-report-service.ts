@@ -12,6 +12,13 @@ import type {
 } from '../types/scheduled-report';
 import type { ReportStatus } from '../types/report';
 
+/**
+ * Sentinel `requested_by` for scheduler-created jobs. The `system:` sub prefix is reserved:
+ * requireAuth (middleware/auth.ts, RESERVED_SUB_PREFIX) rejects any JWT whose `sub` starts
+ * with it, so no token can ever act as, or see the jobs of, the scheduler.
+ */
+export const SCHEDULED_REPORT_REQUESTER = 'system:scheduler';
+
 export interface ScheduledReportQueryResult {
   rows: Array<Record<string, unknown>>;
 }
@@ -195,11 +202,11 @@ export async function enqueueScheduledReport(
   const queue = dependencies.queue ?? defaultQueue();
 
   const inserted = await db.query(
-    `INSERT INTO report_jobs(id, period, region_ids, format, status)
-     VALUES($1, $2, $3, 'pdf', 'queued')
+    `INSERT INTO report_jobs(id, period, region_ids, format, status, requested_by)
+     VALUES($1, $2, $3, 'pdf', 'queued', $4)
      ON CONFLICT (id) DO NOTHING
      RETURNING *`,
-    [jobId, period, config.regionIds,]
+    [jobId, period, config.regionIds, SCHEDULED_REPORT_REQUESTER]
   );
 
   let row = inserted.rows[0];

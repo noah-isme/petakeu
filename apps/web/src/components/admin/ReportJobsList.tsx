@@ -1,3 +1,5 @@
+import { REPORT_STATUS_LABELS } from "../../lib/labels";
+
 import type { ReportJob, ReportRequest } from "../../types/report";
 
 interface ReportJobsListProps {
@@ -5,12 +7,6 @@ interface ReportJobsListProps {
   onRegenerate: (job: ReportRequest) => void;
 }
 
-const statusLabels: Record<ReportJob["status"], string> = {
-  queued: "Dalam antrean",
-  processing: "Diproses",
-  completed: "Selesai",
-  failed: "Gagal"
-};
 
 const currencyFormatter = new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR" });
 
@@ -20,14 +16,14 @@ export function ReportJobsList({ jobs, onRegenerate }: ReportJobsListProps) {
   }
 
   return (
-    <table className="table" aria-label="Daftar job laporan">
+    <table className="table" aria-label="Daftar permintaan laporan">
       <thead>
         <tr>
           <th>Wilayah</th>
           <th>Periode</th>
           <th>Format</th>
           <th>Status</th>
-          <th>Link</th>
+          <th>Tautan</th>
           <th>Kedaluwarsa</th>
           <th>Ringkasan</th>
           <th>Aksi</th>
@@ -40,7 +36,7 @@ export function ReportJobsList({ jobs, onRegenerate }: ReportJobsListProps) {
             <td>{job.period}</td>
             <td>{job.format.toUpperCase()}</td>
             <td>
-              <span className={`status-pill status-${job.status}`}>{statusLabels[job.status]}</span>
+              <span className={`status-pill status-${job.status}`}>{REPORT_STATUS_LABELS[job.status]}</span>
             </td>
             <td>
               {job.downloadUrl ? (

@@ -6,19 +6,27 @@ interface InfoCardProps {
   value: string;
   trend?: string | null;
   description?: string;
-  rawAmount?: number;
+  /** Gross amount for the region; null/undefined when unknown or redacted. */
+  rawAmount?: number | null;
+  /** Public role: never show rupiah, even if an amount is passed. */
+  restricted?: boolean;
 }
 
-export function InfoCard({ regionName, value, trend, description, rawAmount }: InfoCardProps) {
+const formatIDR = (num: number) =>
+  new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(num);
+
+export function InfoCard({ regionName, value, trend, description, rawAmount, restricted = false }: InfoCardProps) {
   const [collapsed, setCollapsed] = useState(false);
 
-  // Calculate 15% mandatory regional cut
-  const parsedValue = rawAmount ?? (typeof value === "string" ? parseFloat(value.replace(/[^0-9]/g, "")) : 0);
-  const cut15 = Math.round(parsedValue * 0.15);
-  const netAmount = Math.round(parsedValue * 0.85);
-
-  const formatIDR = (num: number) =>
-    new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(num);
+  // 15% mandatory regional cut, computed only from a real amount.
+  const nothingSelected = regionName === "-";
+  const splitText = (share: number): string => {
+    if (nothingSelected) return "—";
+    if (restricted) return "Data terbatas";
+    if (typeof rawAmount === "number" && Number.isFinite(rawAmount)) return formatIDR(Math.round(rawAmount * share));
+    return "—";
+  };
+  const displayValue = nothingSelected ? "—" : restricted ? "Data terbatas" : value;
 
   return (
     <div className="bg-white border border-slate-200/80 w-full max-w-sm rounded-3xl p-5 shadow-lg transition-all duration-300">
@@ -55,7 +63,7 @@ export function InfoCard({ regionName, value, trend, description, rawAmount }: I
           <div className="mt-4 space-y-1 rounded-2xl border border-slate-100 bg-slate-50/80 p-3.5">
             <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Total Realisasi Anggaran</p>
             <div className="text-xl font-black text-slate-900 tracking-tight font-['JetBrains_Mono']">
-              {value}
+              {displayValue}
             </div>
           </div>
 
@@ -67,7 +75,7 @@ export function InfoCard({ regionName, value, trend, description, rawAmount }: I
                 <span>Potongan 15%</span>
               </div>
               <p className="mt-1 text-xs font-bold text-amber-900 font-['JetBrains_Mono']">
-                {parsedValue > 0 ? formatIDR(cut15) : "Rp 0"}
+                {splitText(0.15)}
               </p>
             </div>
 
@@ -77,7 +85,7 @@ export function InfoCard({ regionName, value, trend, description, rawAmount }: I
                 <span>Setoran 85%</span>
               </div>
               <p className="mt-1 text-xs font-bold text-cyan-900 font-['JetBrains_Mono']">
-                {parsedValue > 0 ? formatIDR(netAmount) : "Rp 0"}
+                {splitText(0.85)}
               </p>
             </div>
           </div>

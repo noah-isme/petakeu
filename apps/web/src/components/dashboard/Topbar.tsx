@@ -1,13 +1,22 @@
 import * as Select from "@radix-ui/react-select";
 import classNames from "clsx";
-import { ChevronDown, Menu, Search, Calendar, ShieldCheck, Sun, Moon, Monitor } from "lucide-react";
+import { ChevronDown, Menu, Search, Calendar, ShieldCheck, Sun, Moon, Monitor, Lock } from "lucide-react";
+
+import { formatPeriod } from "../analytics/analytics-utils";
+import { usePeriodLocks } from "../../hooks/useApprovals";
+import { PERIOD_LOCK_LABELS } from "../../lib/labels";
+
+import { DataFreshness } from "./DataFreshness";
 
 import type { ThemeMode } from "../../hooks/useTheme";
+import type { UserRole } from "../../lib/auth";
 
 interface TopbarProps {
   title: string;
-  period: string;
+  /** Selected month (YYYY-MM); undefined until the period list has loaded. */
+  period?: string;
   periods: string[];
+  role?: UserRole | null;
   onPeriodChange: (value: string) => void;
   onOpenSettings: () => void;
   onToggleSidebar: () => void;
@@ -27,8 +36,11 @@ export function Topbar({
   isMobileSidebarOpen,
   onOpenCommandPalette,
   theme,
-  onToggleTheme
+  onToggleTheme,
+  role
 }: TopbarProps) {
+  const locksQuery = usePeriodLocks({ role });
+  const periodLocked = Boolean(period && locksQuery.data?.some((lock) => lock.period === period));
   const ThemeIcon = theme === "dark" ? Moon : theme === "light" ? Sun : Monitor;
   const themeLabel = theme === "dark" ? "Tema Gelap" : theme === "light" ? "Tema Terang" : "Tema Sistem";
 
@@ -61,10 +73,23 @@ export function Topbar({
         </div>
       </div>
 
-      {/* Right: Period Select, Theme Toggle, PostGIS Telemetry & User Profile */}
+      {/* Right: Period Select, Theme Toggle & User Profile */}
       <div className="flex items-center gap-3">
         {/* Period Selector */}
         <PeriodSelect value={period} onValueChange={onPeriodChange} options={periods} />
+        {periodLocked && (
+          <span
+            className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-900 dark:border-amber-700 dark:bg-amber-900/30 dark:text-amber-300"
+            title={`Periode ${formatPeriod(period)} dikunci oleh admin`}
+            data-testid="period-locked-badge"
+          >
+            <Lock className="h-3 w-3" aria-hidden="true" />
+            {PERIOD_LOCK_LABELS.locked}
+          </span>
+        )}
+
+        {/* Data freshness ("Data per …") */}
+        <DataFreshness />
 
         {/* Theme Toggle */}
         {onToggleTheme && (
@@ -79,20 +104,14 @@ export function Topbar({
           </button>
         )}
 
-        {/* PostGIS Telemetry Status Badge */}
-        <div className="hidden lg:flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50/80 px-3 py-1.5 text-xs font-bold text-emerald-800 shadow-xs dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-400">
-          <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-          <span>PostGIS Connected</span>
-        </div>
-
         {/* User Profile Chip */}
         <div className="flex items-center gap-3 pl-2 border-l border-slate-100 dark:border-slate-800">
           <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-full bg-emerald-700 border-2 border-white shadow-xs flex items-center justify-center text-white dark:border-slate-700">
             <ShieldCheck className="h-5 w-5 text-emerald-200" />
           </div>
           <div className="hidden md:flex flex-col text-left">
-            <span className="text-xs font-bold text-slate-900 leading-tight dark:text-slate-100">Analis Eksekutif</span>
-            <span className="text-[11px] text-slate-400 font-medium dark:text-slate-500">BPKAD / Kemendagri</span>
+            <span className="text-xs font-bold text-slate-900 leading-tight dark:text-slate-100">Peran: {roleLabel(role)}</span>
+            <span className="text-[11px] text-slate-400 font-medium dark:text-slate-500">Akses data sesuai peran</span>
           </div>
         </div>
       </div>
@@ -100,21 +119,32 @@ export function Topbar({
   );
 }
 
+const ROLE_LABELS: Record<UserRole, string> = {
+  public: "Publik",
+  viewer: "Viewer",
+  operator: "Operator",
+  admin: "Admin"
+};
+
+function roleLabel(role: UserRole | null | undefined): string {
+  return role ? ROLE_LABELS[role] ?? role : "Tamu";
+}
+
 interface PeriodSelectProps {
-  value: string;
+  value?: string;
   options: string[];
   onValueChange: (value: string) => void;
 }
 
 function PeriodSelect({ value, options, onValueChange }: PeriodSelectProps) {
   return (
-    <Select.Root value={value} onValueChange={onValueChange}>
+    <Select.Root value={value ?? ""} onValueChange={onValueChange} disabled={options.length === 0}>
       <Select.Trigger
         className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 shadow-xs transition hover:border-emerald-500 hover:text-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-emerald-500 dark:hover:text-emerald-400"
         aria-label="Pilih periode"
       >
         <Calendar className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-        <Select.Value />
+        <Select.Value placeholder="Belum ada data" />
         <Select.Icon>
           <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
         </Select.Icon>
@@ -137,7 +167,7 @@ function PeriodSelect({ value, options, onValueChange }: PeriodSelectProps) {
                     : "text-slate-600 hover:bg-slate-50 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
                 )}
               >
-                <Select.ItemText>{option}</Select.ItemText>
+                <Select.ItemText>{formatPeriod(option)}</Select.ItemText>
               </Select.Item>
             ))}
           </Select.Viewport>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import L, { type LeafletMouseEvent } from "leaflet";
 import {
   MapPin,
@@ -9,32 +9,49 @@ import {
   Download,
   AlertTriangle,
   Trophy,
-  ShieldCheck,
   Activity,
-  CheckCircle2,
-  TrendingUp,
-  Landmark,
-  Layers as LayersIcon
+  TrendingUp
 } from "lucide-react";
-import { GeoJSON, MapContainer, TileLayer } from "react-leaflet";
+import { GeoJSON, MapContainer, TileLayer, useMap } from "react-leaflet";
 import { useLocation, useNavigate } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 
+import { AlertBanner } from "../components/dashboard/AlertBanner";
 import { InfoCard } from "../components/dashboard/InfoCard";
 import { LegendCard, type LegendItem } from "../components/dashboard/LegendCard";
-import { formatCurrency } from "../lib/format";
+import { SavedViewsMenu } from "../components/dashboard/SavedViewsMenu";
+import { formatAmountFull, formatPercent, formatPeriod, formatUpdatedAt } from "../components/analytics/analytics-utils";
+import { SortableHeader } from "../components/ui/SortableHeader";
+import { sortRows, useSortState } from "../lib/table";
+import { useAnalytics } from "../hooks/useAnalytics";
+import { useLeague, useWatchlist } from "../hooks/useMapPanels";
+import { useRegions } from "../hooks/useRegions";
+import { formatCurrency, formatCurrencyCompact } from "../lib/format";
+import { LEAGUE_TIER_LABELS, RISK_CATEGORY_LABELS } from "../lib/labels";
 
-import type { Feature, FeatureCollection } from "geojson";
+import type { Feature, GeoJsonObject } from "geojson";
+import type { ChoroplethFeatureProperties, ChoroplethResponse } from "../types/geo";
+import type { AnalyticsTargetActualPoint } from "../types/analytics";
+import type { LeagueItem } from "../types/fiscal";
 
 export type MapStatus = "loading" | "success" | "empty" | "error";
 
 export interface RegionStat {
+  regionId: string;
   name: string;
-  value: number;
+  /** Gross amount; null for the public role (the server omits it). */
+  value: number | null;
+  classIndex: number;
+  classLabel: string;
 }
 
 interface MapPageProps {
+  period: string | undefined;
+  isPublic: boolean;
   status: MapStatus;
-  featureCollection: FeatureCollection | null;
+  featureCollection: ChoroplethResponse | null;
+  /** `dataUpdatedAt` of the choropleth query (ms epoch, 0 when never fetched). */
+  dataUpdatedAt: number;
   legend: LegendItem[];
   legendHighlight: LegendItem | null;
   activeRegion: RegionStat | null;
@@ -44,28 +61,154 @@ interface MapPageProps {
   onRetry: () => void;
 }
 
-const DEFAULT_CENTER: [number, number] = [-7.1, 109.8];
-const DEFAULT_ZOOM = 7;
+const DEFAULT_CENTER: [number, number] = [-2.5, 118];
+const DEFAULT_ZOOM = 5;
+const QUICK_PILL_COUNT = 8;
+const PANEL_TOP = 3;
+const FALLBACK_COLOR = "#0f4c5c";
 
-// FiscalView Ranking Data
-const FISCAL_RANKINGS = [
-  { region: "Jawa Timur", target: 35000000000000, realization: 28500000000000, percentage: 81.4, yoy: 6.2, rank: 1 },
-  { region: "Jawa Barat", target: 38000000000000, realization: 30200000000000, percentage: 79.5, yoy: 5.8, rank: 2 },
-  { region: "DKI Jakarta", target: 82000000000000, realization: 64500000000000, percentage: 78.6, yoy: 7.1, rank: 3 },
-  { region: "Jawa Tengah", target: 28000000000000, realization: 21800000000000, percentage: 77.8, yoy: 4.9, rank: 4 },
-  { region: "Banten", target: 12500000000000, realization: 9600000000000, percentage: 76.8, yoy: 5.2, rank: 5 }
-];
+type FiscalSortKey = "rank" | "name" | "target" | "actual" | "achievement" | "yoy";
 
-// DefisitWatch Watchlist Data
-const DEFISIT_WATCHLIST = [
-  { region: "Kab. Sampang", irf: 82, category: "Merah", reason: "Deviasi -14% dari target, kas < 1 bln" },
-  { region: "Kab. Bangkalan", irf: 76, category: "Merah", reason: "Tren 4 minggu negatif, varians tinggi" },
-  { region: "Kab. Bondowoso", irf: 64, category: "Oranye", reason: "Belanja operasional awal tinggi" }
-];
+function fiscalSortValue(row: AnalyticsTargetActualPoint, key: FiscalSortKey) {
+  if (key === "rank") return row.rank;
+  if (key === "name") return row.regionName;
+  if (key === "target") return row.target;
+  if (key === "actual") return row.actual;
+  if (key === "achievement") return row.achievementPercentage;
+  return row.yoyPercentage;
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function toRegionStat(properties: ChoroplethFeatureProperties): RegionStat {
+  return {
+    regionId: properties.regionId,
+    name: properties.name,
+    value: typeof properties.value === "number" ? properties.value : null,
+    classIndex: properties.classIndex,
+    classLabel: properties.classLabel
+  };
+}
+
+/** SVG path of the filled gauge arc on the 0-100% semicircle (centre 50,50, radius 40). */
+function arcPath(percentage: number): string {
+  const clamped = Math.max(0, Math.min(100, percentage));
+  const angle = Math.PI * (1 - clamped / 100);
+  const x = 50 + 40 * Math.cos(angle);
+  const y = 50 - 40 * Math.sin(angle);
+  return `M 10 50 A 40 40 0 0 1 ${x.toFixed(2)} ${y.toFixed(2)}`;
+}
+
+/** Fits the map to the polygons whenever the period/role (fitKey) changes. */
+function FitBounds({ data, fitKey }: { data: ChoroplethResponse; fitKey: string }) {
+  const map = useMap();
+  const dataRef = useRef(data);
+  useLayoutEffect(() => {
+    dataRef.current = data;
+  });
+
+  useEffect(() => {
+    const bounds = L.geoJSON(dataRef.current as unknown as GeoJsonObject).getBounds();
+    if (bounds.isValid()) {
+      map.fitBounds(bounds, { padding: [16, 16] });
+    }
+  }, [map, fitKey]);
+
+  return null;
+}
+
+/**
+ * Keeps Leaflet in sync with its container: the map card height is viewport
+ * based and the sidebar can collapse, so the container resizes without a
+ * window resize. `invalidateSize` removes the grey gutter; a width change
+ * (sidebar collapse, rotation) also re-fits the polygons. Height-only changes
+ * (mobile address bar) keep the user's pan/zoom.
+ */
+function InvalidateOnResize({ data }: { data: ChoroplethResponse }) {
+  const map = useMap();
+  const dataRef = useRef(data);
+  useLayoutEffect(() => {
+    dataRef.current = data;
+  });
+
+  useEffect(() => {
+    const container = map.getContainer();
+    if (typeof ResizeObserver === "undefined") return;
+    let lastWidth = container.clientWidth;
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        map.invalidateSize({ pan: false });
+        const width = container.clientWidth;
+        if (width === lastWidth) return;
+        lastWidth = width;
+        const bounds = L.geoJSON(dataRef.current as unknown as GeoJsonObject).getBounds();
+        if (bounds.isValid()) map.fitBounds(bounds, { padding: [16, 16] });
+      });
+    });
+    observer.observe(container);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
+  }, [map]);
+
+  return null;
+}
+
+function PanelMessage({ tone = "muted", children, onRetry }: { tone?: "muted" | "error"; children: ReactNode; onRetry?: () => void }) {
+  return (
+    <div
+      className={`rounded-2xl border p-4 text-center text-xs font-semibold ${
+        tone === "error" ? "border-rose-200 bg-rose-50 text-rose-700" : "border-slate-100 bg-slate-50 text-slate-500"
+      }`}
+      role={tone === "error" ? "alert" : undefined}
+    >
+      <p>{children}</p>
+      {onRetry && (
+        <button
+          type="button"
+          onClick={onRetry}
+          className="mt-2 rounded-full bg-rose-600 px-3 py-1 text-[11px] font-bold text-white hover:bg-rose-500"
+        >
+          Coba lagi
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Body shown in place of panel rows while the map itself is not in the success state. */
+function MapStatusMessage({ status, onRetry }: { status: Exclude<MapStatus, "success">; onRetry: () => void }) {
+  if (status === "loading") return <PanelMessage>Memuat data…</PanelMessage>;
+  if (status === "empty") return <PanelMessage>Belum ada data untuk periode ini.</PanelMessage>;
+  return (
+    <PanelMessage tone="error" onRetry={onRetry}>
+      Gagal memuat
+    </PanelMessage>
+  );
+}
+
+const TIER_STYLES: Record<LeagueItem["tier"], { card: string; label: string }> = {
+  gold: { card: "bg-amber-50/60 border-amber-200/80", label: "text-amber-800" },
+  silver: { card: "bg-slate-50 border-slate-200", label: "text-slate-700" },
+  bronze: { card: "bg-orange-50/60 border-orange-200/80", label: "text-orange-800" }
+};
 
 export function MapPage({
+  period,
+  isPublic,
   status,
   featureCollection,
+  dataUpdatedAt,
   legend,
   legendHighlight,
   activeRegion,
@@ -76,8 +219,20 @@ export function MapPage({
 }: MapPageProps) {
   const navigate = useNavigate();
   const location = useLocation();
+  const queryClient = useQueryClient();
   const geoJsonRef = useRef<L.GeoJSON | null>(null);
   const [selectedQuickRegion, setSelectedQuickRegion] = useState<string | null>(null);
+
+  // Panels. `/analytics/overview` is viewer+ only and never requested for the
+  // public role; its parameters equal AnalyticsPage's defaults so the cache
+  // entry is shared with `/analytics`.
+  const analytics = useAnalytics(
+    { period, from: period, to: period, provinceIds: [], ranking: "total", amountBasis: "gross" },
+    { enabled: !isPublic && Boolean(period) }
+  );
+  const watchlist = useWatchlist(period);
+  const league = useLeague(period);
+  const provinces = useRegions({ level: "province" });
 
   const navigateWithCurrentQuery = (pathname: string) => {
     navigate({ pathname, search: location.search });
@@ -86,62 +241,70 @@ export function MapPage({
   const regionLookup = useMemo(() => {
     if (!featureCollection) return new Map<string, RegionStat>();
     return new Map(
-      featureCollection.features.map((feature) => [
-        feature.properties?.name as string,
-        {
-          name: feature.properties?.name as string,
-          value: feature.properties?.value as number
-        }
-      ])
+      featureCollection.features.map((feature) => [feature.properties.name, toRegionStat(feature.properties)] as const)
     );
   }, [featureCollection]);
 
+  const totals = useMemo(() => {
+    if (!featureCollection) return null;
+    let gross = 0;
+    let cut = 0;
+    let reporting = 0;
+    for (const feature of featureCollection.features) {
+      const value = feature.properties.value;
+      if (typeof value === "number") {
+        gross += value;
+        if (value > 0) reporting += 1;
+      }
+      if (typeof feature.properties.normalizedValue === "number") cut += feature.properties.normalizedValue;
+    }
+    return { gross, cut, net: gross - cut, reporting, regionCount: featureCollection.features.length };
+  }, [featureCollection]);
+
   useEffect(() => {
-    setSelectedQuickRegion(
-      selectedRegionName && regionLookup.has(selectedRegionName) ? selectedRegionName : null,
-    );
+    setSelectedQuickRegion(selectedRegionName && regionLookup.has(selectedRegionName) ? selectedRegionName : null);
   }, [regionLookup, selectedRegionName]);
 
   const getColor = useCallback(
-    (value: number) => {
-      for (const item of legend) {
-        if (!item.range) continue;
-        const [min, max] = item.range;
-        if (value >= min && value <= max) {
-          return item.color;
-        }
-        if (value >= min && item === legend[legend.length - 1]) {
-          return item.color;
-        }
-      }
-      return legend[0]?.color ?? "#0f4c5c";
-    },
+    (classIndex: number) => legend.find((item) => item.classIndex === classIndex)?.color ?? legend[0]?.color ?? FALLBACK_COLOR,
     [legend]
   );
+
+  const styleFor = useCallback(
+    (properties: ChoroplethFeatureProperties | undefined) => {
+      const name = properties?.name ?? "";
+      const classIndex = properties?.classIndex ?? 0;
+      const isSelected = selectedQuickRegion ? name === selectedQuickRegion : false;
+      const inRange = legendHighlight ? legendHighlight.classIndex === classIndex : true;
+      return {
+        fillColor: getColor(classIndex),
+        color: isSelected ? "#0284c7" : inRange ? "#059669" : "#64748b",
+        weight: isSelected ? 3.5 : inRange ? 2 : 1,
+        fillOpacity: isSelected ? 0.85 : legendHighlight ? (inRange ? 0.75 : 0.2) : 0.65,
+        opacity: 0.95
+      };
+    },
+    [getColor, legendHighlight, selectedQuickRegion]
+  );
+
+  // Leaflet handlers are bound once per layer mount; read the latest state through refs.
+  const styleForRef = useRef(styleFor);
+  const selectedQuickRegionRef = useRef(selectedQuickRegion);
+  const isPublicRef = useRef(isPublic);
+  useLayoutEffect(() => {
+    styleForRef.current = styleFor;
+    selectedQuickRegionRef.current = selectedQuickRegion;
+    isPublicRef.current = isPublic;
+  });
 
   useEffect(() => {
     const layer = geoJsonRef.current;
     if (!layer) return;
     layer.eachLayer((leafletLayer) => {
       const pathLayer = leafletLayer as L.Path & { feature?: Feature };
-      const feature = pathLayer.feature as Feature;
-      const name = (feature.properties?.name as string) ?? "";
-      const value = (feature.properties?.value as number) ?? 0;
-
-      const isSelected = selectedQuickRegion ? name === selectedQuickRegion : false;
-      const inRange = legendHighlight?.range
-        ? value >= legendHighlight.range[0] && value <= legendHighlight.range[1]
-        : true;
-
-      pathLayer.setStyle({
-        fillColor: getColor(value),
-        color: isSelected ? "#0284c7" : inRange ? "#059669" : "#64748b",
-        weight: isSelected ? 3.5 : inRange ? 2 : 1,
-        fillOpacity: isSelected ? 0.85 : legendHighlight ? (inRange ? 0.75 : 0.2) : 0.65,
-        opacity: 0.95
-      });
+      pathLayer.setStyle(styleFor(pathLayer.feature?.properties as ChoroplethFeatureProperties | undefined));
     });
-  }, [legendHighlight, legend, getColor, selectedQuickRegion]);
+  }, [styleFor, featureCollection]);
 
   useEffect(() => {
     if (status !== "success" || regionLookup.size === 0) {
@@ -152,7 +315,8 @@ export function MapPage({
       onRegionFocus(regionLookup.get(selectedQuickRegion)!);
       return;
     }
-    const sorted = [...regionLookup.values()].sort((a, b) => b.value - a.value);
+    // Viewer: highest value. Public: no values, so the stable sort keeps the first feature.
+    const sorted = [...regionLookup.values()].sort((a, b) => (b.value ?? -Infinity) - (a.value ?? -Infinity));
     if (sorted[0]) {
       onRegionFocus(sorted[0]);
     }
@@ -160,8 +324,8 @@ export function MapPage({
 
   const handleEachFeature = (feature: Feature, layer: L.Layer) => {
     const pathLayer = layer as L.Path & { feature?: Feature };
-    const name = (feature.properties?.name as string) ?? "";
-    const value = (feature.properties?.value as number) ?? 0;
+    const properties = feature.properties as ChoroplethFeatureProperties;
+    const region = toRegionStat(properties);
 
     pathLayer.on({
       mouseover: (event: LeafletMouseEvent) => {
@@ -170,12 +334,15 @@ export function MapPage({
           color: "#0284c7",
           fillOpacity: 0.85
         });
+        const showAmount = !isPublicRef.current && typeof region.value === "number";
+        const valueText = showAmount ? formatCurrency(region.value as number) : region.classLabel;
+        const hint = showAmount ? "Klik / sorot untuk rincian potongan 15%" : "Kelas kuantil wilayah";
         pathLayer
           .bindTooltip(
             `<div class="p-1.5">
-              <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-700 font-['Outfit']">${name}</div>
-              <div class="text-sm font-extrabold text-slate-900 font-['JetBrains_Mono'] mt-0.5">${formatCurrency(value)}</div>
-              <div class="text-[10px] text-slate-500 mt-1 border-t border-slate-200 pt-1">Klik / sorot untuk rincian potongan 15%</div>
+              <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-700 font-['Outfit']">${escapeHtml(region.name)}</div>
+              <div class="text-sm font-extrabold text-slate-900 font-['JetBrains_Mono'] mt-0.5">${escapeHtml(valueText)}</div>
+              <div class="text-[10px] text-slate-500 mt-1 border-t border-slate-200 pt-1">${hint}</div>
             </div>`,
             {
               direction: "top",
@@ -186,25 +353,29 @@ export function MapPage({
             }
           )
           .openTooltip(event.latlng);
-        onRegionFocus({ name, value });
+        onRegionFocus(region);
       },
       mouseout: () => {
         pathLayer.closeTooltip();
-        if (selectedQuickRegion !== name) {
+        if (selectedQuickRegionRef.current !== region.name) {
           onRegionFocus(null);
         }
-        const baseValue = (feature.properties?.value as number) ?? 0;
-        pathLayer.setStyle({
-          weight: selectedQuickRegion === name ? 3.5 : 2,
-          color: selectedQuickRegion === name ? "#0284c7" : "#059669",
-          fillColor: getColor(baseValue),
-          fillOpacity: legendHighlight ? 0.75 : 0.65
-        });
+        pathLayer.setStyle(styleForRef.current(properties));
       }
     });
   };
 
-  const regionNames = Array.from(regionLookup.keys());
+  // Quick pills: top regions by value (viewer); public has no values to rank by.
+  const quickRegionNames = useMemo(() => {
+    if (isPublic) return selectedQuickRegion ? [selectedQuickRegion] : [];
+    const names = [...regionLookup.values()]
+      .filter((region) => typeof region.value === "number")
+      .sort((a, b) => (b.value ?? 0) - (a.value ?? 0))
+      .slice(0, QUICK_PILL_COUNT)
+      .map((region) => region.name);
+    if (selectedQuickRegion && !names.includes(selectedQuickRegion)) names.push(selectedQuickRegion);
+    return names;
+  }, [isPublic, regionLookup, selectedQuickRegion]);
 
   const updateRegionQuery = (name: string | null) => {
     const nextParams = new URLSearchParams(location.search);
@@ -217,19 +388,110 @@ export function MapPage({
     navigate({ pathname: location.pathname, search: nextSearch ? `?${nextSearch}` : "" });
   };
 
+  // ---- KPI row -----------------------------------------------------------
+  const mapStatusText = (): string | null => {
+    if (status === "loading") return "—";
+    if (status === "error") return "Gagal memuat";
+    if (status === "empty" || !totals) return "Belum ada data";
+    return null;
+  };
+  // Cards 1-3: the public role never sees rupiah, whatever is cached.
+  const kpiStatusText = isPublic ? "Data terbatas" : mapStatusText();
+  const yoyPoint = analytics.data?.yoyComparison[0];
+  // Hidden for public, while showing a previous period's placeholder, and when
+  // there is no prior-year data (the server then reports 0% growth).
+  const yoyGrowth =
+    !isPublic &&
+    status === "success" &&
+    !analytics.isPlaceholderData &&
+    yoyPoint &&
+    typeof yoyPoint.growthPercentage === "number" &&
+    typeof yoyPoint.previousActual === "number" &&
+    yoyPoint.previousActual !== 0
+      ? yoyPoint.growthPercentage
+      : null;
+  const provinceCountText = provinces.data
+    ? `${provinces.data.length} Provinsi`
+    : provinces.isError
+      ? "Gagal memuat"
+      : "—";
+  const regencyCountText = mapStatusText() ?? `${totals?.regionCount ?? 0} Kab / Kota`;
+
+  // ---- FiscalView + gauge (viewer+) --------------------------------------
+  const analyticsReady = Boolean(analytics.data) && !analytics.isPlaceholderData;
+  const fiscalRows = useMemo(() => {
+    if (!analytics.data) return [];
+    return [...analytics.data.targetVsActual]
+      .sort((a, b) => (a.rank ?? Number.POSITIVE_INFINITY) - (b.rank ?? Number.POSITIVE_INFINITY))
+      .slice(0, 5);
+  }, [analytics.data]);
+  const gauge = useMemo(() => {
+    if (!analytics.data) return null;
+    let sumActual = 0;
+    let sumTarget = 0;
+    for (const row of analytics.data.targetVsActual) {
+      if (typeof row.actual === "number" && typeof row.target === "number") {
+        sumActual += row.actual;
+        sumTarget += row.target;
+      }
+    }
+    return sumTarget > 0 ? (sumActual / sumTarget) * 100 : null;
+  }, [analytics.data]);
+  const { sort: fiscalSort, toggleSort: toggleFiscalSort } = useSortState<FiscalSortKey>();
+  const sortedFiscalRows = useMemo(
+    () => sortRows(fiscalRows, fiscalSort.key, fiscalSort.dir, fiscalSortValue),
+    [fiscalRows, fiscalSort.key, fiscalSort.dir]
+  );
+  const hasTargets = fiscalRows.some((row) => typeof row.target === "number" && row.target > 0);
+
+  const renderAnalyticsState = (): ReactNode | null => {
+    if (status !== "success") return <MapStatusMessage status={status} onRetry={onRetry} />;
+    if (analytics.isError && !analytics.data) {
+      return (
+        <PanelMessage tone="error" onRetry={() => void analytics.refetch()}>
+          Gagal memuat
+        </PanelMessage>
+      );
+    }
+    if (!analyticsReady) return <PanelMessage>Memuat data…</PanelMessage>;
+    return null;
+  };
+
+  // ---- DefisitWatch --------------------------------------------------------
+  const alerts = useMemo(
+    () => (watchlist.data ?? []).filter((item) => item.category !== "green").sort((a, b) => b.irf - a.irf),
+    [watchlist.data]
+  );
+
+  // ---- RankFin ---------------------------------------------------------------
+  const leagueTop = useMemo(
+    () => [...(league.data ?? [])].sort((a, b) => a.rank - b.rank).slice(0, PANEL_TOP),
+    [league.data]
+  );
+  const goldCount = (league.data ?? []).filter((item) => item.tier === "gold").length;
+
+  const reloadAll = () => {
+    for (const key of ["periods", "choropleth", "watchlist", "league", "analytics-overview"]) {
+      void queryClient.invalidateQueries({ queryKey: [key] });
+    }
+  };
+
+  const periodLabel = formatPeriod(period);
+
   return (
     <div className="space-y-6">
       {/* Petakeu Executive Dashboard Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold text-slate-900 tracking-tight font-['Outfit']">
-            Dashboard Intelligence Fiskal Daerah
+            Dasbor Intelijen Fiskal Daerah
           </h1>
           <p className="text-sm text-slate-500 font-medium mt-1">
-            Monitoring realisasi penerimaan fiskal daerah, setoran 85% Himbara, dan potongan wajib 15% Pemda secara real-time.
+            Pemantauan realisasi penerimaan fiskal daerah, setoran 85% Himbara, dan potongan wajib 15% Pemda berdasarkan data unggahan terkonfirmasi terakhir.
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <SavedViewsMenu page="map" isPublic={isPublic} />
           <button
             type="button"
             onClick={() => navigateWithCurrentQuery("/uploads")}
@@ -249,6 +511,9 @@ export function MapPage({
         </div>
       </div>
 
+      {/* New red IRF alerts (viewer+ only; the banner gates itself on role) */}
+      <AlertBanner isPublic={isPublic} />
+
       {/* Row 1: 4 Financial KPI Stat Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
         {/* Card 1: Total Realisasi Nominal (Dark Green Highlight) */}
@@ -264,14 +529,18 @@ export function MapPage({
             </button>
           </div>
           <div>
-            <span className="text-3xl font-extrabold tracking-tight font-['Outfit']">Rp 16.840 M</span>
+            <span className="text-3xl font-extrabold tracking-tight font-['Outfit']" data-testid="kpi-gross">
+              {kpiStatusText ?? formatCurrencyCompact(totals?.gross)}
+            </span>
           </div>
           <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1 rounded-full bg-[#066149] px-2.5 py-0.5 text-[11px] font-bold text-emerald-200 border border-emerald-400/20">
-              <span>+5.2%</span>
-              <span>YoY</span>
-            </span>
-            <span className="text-xs text-emerald-100/80 font-medium">Kenaikan dibanding tahun lalu</span>
+            {yoyGrowth !== null && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#066149] px-2.5 py-0.5 text-[11px] font-bold text-emerald-200 border border-emerald-400/20">
+                <span>{formatPercent(yoyGrowth, true)}</span>
+                <span>YoY</span>
+              </span>
+            )}
+            <span className="text-xs text-emerald-100/80 font-medium">Total periode {periodLabel}</span>
           </div>
         </div>
 
@@ -288,13 +557,15 @@ export function MapPage({
             </button>
           </div>
           <div>
-            <span className="text-3xl font-extrabold text-slate-900 tracking-tight font-['Outfit']">Rp 14.314 M</span>
+            <span className="text-3xl font-extrabold text-slate-900 tracking-tight font-['Outfit']" data-testid="kpi-net">
+              {kpiStatusText ?? formatCurrencyCompact(totals?.net)}
+            </span>
           </div>
           <div className="flex items-center gap-2">
             <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
-              <span>Verified</span>
+              <span>85%</span>
             </span>
-            <span className="text-xs text-slate-500 font-medium">Distribusi RKUD Himbara</span>
+            <span className="text-xs text-slate-500 font-medium">85% dari total periode</span>
           </div>
         </div>
 
@@ -311,13 +582,15 @@ export function MapPage({
             </button>
           </div>
           <div>
-            <span className="text-3xl font-extrabold text-slate-900 tracking-tight font-['Outfit']">Rp 2.526 M</span>
+            <span className="text-3xl font-extrabold text-slate-900 tracking-tight font-['Outfit']" data-testid="kpi-cut">
+              {kpiStatusText ?? formatCurrencyCompact(totals?.cut)}
+            </span>
           </div>
           <div className="flex items-center gap-2">
             <span className="inline-flex items-center gap-1 rounded-full bg-cyan-50 border border-cyan-200 px-2.5 py-0.5 text-[11px] font-bold text-cyan-800">
-              <span>Auto-Cut</span>
+              <span>15%</span>
             </span>
-            <span className="text-xs text-slate-500 font-medium">Presisi kalkulasi 100%</span>
+            <span className="text-xs text-slate-500 font-medium">15% dari total periode</span>
           </div>
         </div>
 
@@ -334,11 +607,11 @@ export function MapPage({
             </button>
           </div>
           <div>
-            <span className="text-3xl font-extrabold text-slate-900 tracking-tight font-['Outfit']">38 Provinsi</span>
+            <span className="text-3xl font-extrabold text-slate-900 tracking-tight font-['Outfit']">{provinceCountText}</span>
           </div>
           <div className="flex items-center gap-2">
             <span className="text-xs text-slate-600 font-semibold bg-slate-100 px-2.5 py-0.5 rounded-full border border-slate-200">
-              514 Kab / Kota
+              {regencyCountText}
             </span>
           </div>
         </div>
@@ -353,17 +626,17 @@ export function MapPage({
             <div className="flex items-center justify-between">
               <div>
                 <h2 className="text-lg font-bold text-slate-900 font-['Outfit']">Peta Heatmap Realisasi Spasial</h2>
-                <p className="text-xs text-slate-400 font-medium">Visualisasi distribusif pendapatan & potongan 15% Pemda.</p>
+                <p className="text-xs text-slate-400 font-medium">Kelas kuantil realisasi per kabupaten/kota, {periodLabel}.</p>
               </div>
               <div className="flex items-center gap-2">
                 <span className="text-xs font-bold text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
-                  PostGIS Quantile
+                  Kuantil PostGIS
                 </span>
               </div>
             </div>
 
             {/* Interactive Leaflet Map Container */}
-            <div className="relative h-[320px] w-full rounded-2xl overflow-hidden border border-slate-200/80 bg-slate-50">
+            <div className="relative h-[52vh] min-h-[320px] md:h-[60vh] lg:h-[calc(100vh-300px)] lg:min-h-[520px] w-full rounded-2xl overflow-hidden border border-slate-200/80 bg-slate-50" data-testid="map-canvas">
               {status === "loading" && (
                 <div className="absolute inset-0 z-30 flex items-center justify-center bg-white/80 backdrop-blur-xs">
                   <div className="flex flex-col items-center gap-2">
@@ -384,7 +657,7 @@ export function MapPage({
               {status === "error" && (
                 <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-white/90 p-6 text-center">
                   <RefreshCcw className="h-8 w-8 text-rose-500 mb-2" />
-                  <p className="text-sm font-bold text-rose-600">Terjadi Kendala Memuat Layer Map</p>
+                  <p className="text-sm font-bold text-rose-600">Terjadi Kendala Memuat Lapisan Peta</p>
                   <button
                     type="button"
                     onClick={onRetry}
@@ -398,19 +671,13 @@ export function MapPage({
               {featureCollection && (
                 <MapContainer center={DEFAULT_CENTER} zoom={DEFAULT_ZOOM} className="h-full w-full" zoomControl={false}>
                   <TileLayer
-                    attribution="&copy; <a href='https://carto.com/attributions'>CartoDB</a>"
-                    url="https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png"
+                    attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+                    url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
                   />
                   <GeoJSON
-                    key={legendHighlight?.label ?? "default"}
-                    data={featureCollection}
-                    style={(feature) => ({
-                      fillColor: getColor((feature?.properties?.value as number) ?? 0),
-                      weight: 2,
-                      color: "#059669",
-                      fillOpacity: legendHighlight ? 0.75 : 0.65,
-                      opacity: 0.95
-                    })}
+                    key={`${period ?? ""}:${isPublic}`}
+                    data={featureCollection as unknown as GeoJsonObject}
+                    style={(feature) => styleFor(feature?.properties as ChoroplethFeatureProperties | undefined)}
                     onEachFeature={handleEachFeature}
                     ref={(layer) => {
                       if (layer) {
@@ -418,6 +685,8 @@ export function MapPage({
                       }
                     }}
                   />
+                  <FitBounds data={featureCollection} fitKey={`${period ?? ""}:${isPublic}`} />
+                  <InvalidateOnResize data={featureCollection} />
                 </MapContainer>
               )}
 
@@ -425,9 +694,10 @@ export function MapPage({
               <div className="absolute top-3 right-3 z-20 pointer-events-auto max-w-[240px]">
                 <InfoCard
                   regionName={activeRegion?.name ?? "-"}
-                  value={activeRegion ? formatCurrency(activeRegion.value) : "-"}
-                  rawAmount={activeRegion?.value}
-                  trend={status === "success" ? "+3.8% MoM" : null}
+                  value={activeRegion && typeof activeRegion.value === "number" ? formatCurrency(activeRegion.value) : "—"}
+                  rawAmount={activeRegion?.value ?? null}
+                  restricted={isPublic}
+                  trend={activeRegion ? activeRegion.classLabel : null}
                 />
               </div>
 
@@ -463,7 +733,7 @@ export function MapPage({
               >
                 Semua Wilayah
               </button>
-              {regionNames.map((name) => (
+              {quickRegionNames.map((name) => (
                 <button
                   key={name}
                   type="button"
@@ -485,49 +755,64 @@ export function MapPage({
             </div>
           </div>
 
-          {/* Card B: FiscalView Ranking Table */}
-          <div className="rounded-[24px] bg-white border border-slate-100 p-5 shadow-xs space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="text-lg font-bold text-slate-900 font-['Outfit']">Peringkat Realisasi Penerimaan (FiscalView)</h2>
-                <p className="text-xs text-slate-400 font-medium">Tabel ranking realisasi vs target per provinsi.</p>
+          {/* Card B: FiscalView Ranking Table (viewer+) */}
+          {!isPublic && (
+            <div className="rounded-[24px] bg-white border border-slate-100 p-5 shadow-xs space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-lg font-bold text-slate-900 font-['Outfit']">Peringkat Realisasi Penerimaan (FiscalView)</h2>
+                  <p className="text-xs text-slate-400 font-medium">
+                    Realisasi vs target yang diunggah per kabupaten/kota, {periodLabel}.
+                  </p>
+                </div>
+                <span className="text-xs font-bold text-slate-500 bg-slate-100 px-3 py-1 rounded-full border border-slate-200">
+                  5 Daerah Teratas
+                </span>
               </div>
-              <span className="text-xs font-bold text-slate-500 bg-slate-100 px-3 py-1 rounded-full border border-slate-200">
-                Top 5 Daerah
-              </span>
-            </div>
 
-            <div className="overflow-x-auto" tabIndex={0} aria-label="Tabel ranking realisasi versus target">
-              <table className="w-full text-left text-xs font-medium text-slate-600">
-                <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-y border-slate-100">
-                  <tr>
-                    <th className="px-3 py-2.5">Peringkat</th>
-                    <th className="px-3 py-2.5">Provinsi</th>
-                    <th className="px-3 py-2.5">Target (IDR)</th>
-                    <th className="px-3 py-2.5">Realisasi (IDR)</th>
-                    <th className="px-3 py-2.5">% Capai</th>
-                    <th className="px-3 py-2.5">YoY %</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {FISCAL_RANKINGS.map((row) => (
-                    <tr key={row.region} className="hover:bg-slate-50/80 transition">
-                      <td className="px-3 py-2.5 font-bold text-slate-900">#{row.rank}</td>
-                      <td className="px-3 py-2.5 font-bold text-slate-900">{row.region}</td>
-                      <td className="px-3 py-2.5 text-slate-500">{formatCurrency(row.target)}</td>
-                      <td className="px-3 py-2.5 font-bold text-emerald-800">{formatCurrency(row.realization)}</td>
-                      <td className="px-3 py-2.5">
-                        <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-extrabold text-emerald-800 border border-emerald-200">
-                          {row.percentage}%
-                        </span>
-                      </td>
-                      <td className="px-3 py-2.5 text-emerald-700 font-semibold">+{row.yoy}%</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              {renderAnalyticsState() ??
+                (fiscalRows.length === 0 || !hasTargets ? (
+                  <PanelMessage>Belum ada target untuk periode ini.</PanelMessage>
+                ) : (
+                  <div className="overflow-x-auto" tabIndex={0} aria-label="Tabel peringkat realisasi terhadap target">
+                    <table className="w-full text-left text-xs font-medium text-slate-600">
+                      <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-y border-slate-100">
+                        <tr>
+                          <SortableHeader label="Peringkat" sortKey="rank" sort={fiscalSort} onSort={toggleFiscalSort} className="px-3 py-2.5" />
+                          <SortableHeader label="Daerah" sortKey="name" sort={fiscalSort} onSort={toggleFiscalSort} className="px-3 py-2.5" />
+                          <SortableHeader label="Target (IDR)" sortKey="target" sort={fiscalSort} onSort={toggleFiscalSort} firstDir="desc" className="px-3 py-2.5" />
+                          <SortableHeader label="Realisasi (IDR)" sortKey="actual" sort={fiscalSort} onSort={toggleFiscalSort} firstDir="desc" className="px-3 py-2.5" />
+                          <SortableHeader label="% Capai" sortKey="achievement" sort={fiscalSort} onSort={toggleFiscalSort} firstDir="desc" className="px-3 py-2.5" />
+                          <SortableHeader label="vs bulan lalu" sortKey="yoy" sort={fiscalSort} onSort={toggleFiscalSort} firstDir="desc" className="px-3 py-2.5" />
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {sortedFiscalRows.map((row, index) => (
+                          <tr key={row.regionId ?? `${row.regionName}-${index}`} className="hover:bg-slate-50/80 transition">
+                            <td className="px-3 py-2.5 font-bold text-slate-900">#{row.rank ?? index + 1}</td>
+                            <td className="px-3 py-2.5 font-bold text-slate-900">{row.regionName}</td>
+                            <td className="px-3 py-2.5 text-slate-500">{formatAmountFull(row.target)}</td>
+                            <td className="px-3 py-2.5 font-bold text-emerald-800">{formatAmountFull(row.actual)}</td>
+                            <td className="px-3 py-2.5">
+                              <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-extrabold text-emerald-800 border border-emerald-200">
+                                {formatPercent(row.achievementPercentage)}
+                              </span>
+                            </td>
+                            <td
+                              className={`px-3 py-2.5 font-semibold ${
+                                typeof row.yoyPercentage === "number" && row.yoyPercentage < 0 ? "text-rose-700" : "text-emerald-700"
+                              }`}
+                            >
+                              {formatPercent(row.yoyPercentage, true)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ))}
             </div>
-          </div>
+          )}
         </div>
 
         {/* Middle Section (3 Columns) */}
@@ -539,88 +824,100 @@ export function MapPage({
                 <AlertTriangle className="h-5 w-5 text-amber-500" />
                 <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wider font-['Outfit']">DefisitWatch</h2>
               </div>
-              <span className="text-[10px] font-bold text-rose-700 bg-rose-50 px-2 py-0.5 rounded-full border border-rose-200">
-                3 Alert
-              </span>
+              {status === "success" && watchlist.data && (
+                <span className="text-[10px] font-bold text-rose-700 bg-rose-50 px-2 py-0.5 rounded-full border border-rose-200">
+                  {alerts.length} Alert
+                </span>
+              )}
             </div>
 
             <div className="space-y-2.5">
-              {DEFISIT_WATCHLIST.map((item) => (
-                <div key={item.region} className="p-3 rounded-2xl bg-slate-50 border border-slate-100 space-y-1">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-900">{item.region}</span>
-                    <span
-                      className={`text-[10px] font-extrabold px-2 py-0.5 rounded-md border ${
-                        item.category === "Merah"
-                          ? "bg-rose-50 text-rose-700 border-rose-200"
-                          : "bg-amber-50 text-amber-700 border-amber-200"
-                      }`}
-                    >
-                      IRF {item.irf}
+              {status !== "success" ? (
+                <MapStatusMessage status={status} onRetry={onRetry} />
+              ) : watchlist.isError && !watchlist.data ? (
+                <PanelMessage tone="error" onRetry={() => void watchlist.refetch()}>
+                  Gagal memuat
+                </PanelMessage>
+              ) : !watchlist.data ? (
+                <PanelMessage>Memuat data…</PanelMessage>
+              ) : alerts.length === 0 ? (
+                <PanelMessage>Tidak ada daerah dalam status waspada.</PanelMessage>
+              ) : (
+                alerts.slice(0, PANEL_TOP).map((item) => (
+                  <div key={item.regionId} className="p-3 rounded-2xl bg-slate-50 border border-slate-100 space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-slate-900">{item.regionName}</span>
+                      <span
+                        className={`shrink-0 text-[10px] font-extrabold px-2 py-0.5 rounded-md border ${
+                          item.category === "red"
+                            ? "bg-rose-50 text-rose-700 border-rose-200"
+                            : "bg-amber-50 text-amber-700 border-amber-200"
+                        }`}
+                      >
+                        {RISK_CATEGORY_LABELS[item.category]} · IRF {item.irf}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 leading-tight">{item.topReason}</p>
+                  </div>
+                ))
+              )}
+            </div>
+
+            {!isPublic && (
+              <button
+                type="button"
+                onClick={() => navigateWithCurrentQuery("/analytics")}
+                className="w-full rounded-full bg-amber-500/10 hover:bg-amber-500/20 text-amber-900 border border-amber-300 py-2.5 px-4 text-xs font-bold transition active:scale-95 flex items-center justify-center gap-2"
+              >
+                <TrendingUp className="h-4 w-4 text-amber-700" />
+                <span>Lihat Detail Daftar Pantau</span>
+              </button>
+            )}
+          </div>
+
+          {/* Card D: Capaian Realisasi Bulan Ini (viewer+) */}
+          {!isPublic && (
+            <div className="rounded-[24px] bg-white border border-slate-100 p-5 shadow-xs flex flex-col items-center text-center justify-between space-y-4">
+              <div className="w-full text-left">
+                <h2 className="text-lg font-bold text-slate-900 font-['Outfit']">Capaian Realisasi Bulan Ini</h2>
+                <p className="text-xs text-slate-400 font-medium">Realisasi vs target {periodLabel}</p>
+              </div>
+
+              {renderAnalyticsState() ?? (
+                <>
+                  {/* Gauge Chart SVG */}
+                  <div className="relative flex flex-col items-center justify-center py-2">
+                    <svg className="w-44 h-24" viewBox="0 0 100 50" aria-hidden="true">
+                      <path d="M 10 50 A 40 40 0 0 1 90 50" fill="none" stroke="#e2e8f0" strokeWidth="12" strokeLinecap="round" />
+                      {gauge !== null && gauge > 0 && (
+                        <path d={arcPath(gauge)} fill="none" stroke="#044e3a" strokeWidth="12" strokeLinecap="round" />
+                      )}
+                    </svg>
+                    <div className="mt-[-28px]">
+                      <span className="text-3xl font-extrabold text-slate-900 tracking-tight font-['Outfit']" data-testid="gauge-value">
+                        {formatPercent(gauge)}
+                      </span>
+                      <p className="text-[11px] text-slate-400 font-semibold">
+                        {gauge === null ? "Belum ada target untuk periode ini" : "Tercapai dari target"}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Status Legend */}
+                  <div className="flex items-center justify-center gap-3 pt-2 text-[10px] font-bold text-slate-600 border-t border-slate-100 w-full">
+                    <span className="flex items-center gap-1">
+                      <span className="h-2 w-2 rounded-full bg-[#044e3a]" />
+                      Tercapai
+                    </span>
+                    <span className="flex items-center gap-1">
+                      <span className="h-2 w-2 rounded-full bg-slate-300" />
+                      Sisa target
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-500 leading-tight">{item.reason}</p>
-                </div>
-              ))}
+                </>
+              )}
             </div>
-
-            <button
-              type="button"
-              onClick={() => alert("Membuka detail modul DefisitWatch")}
-              className="w-full rounded-full bg-amber-500/10 hover:bg-amber-500/20 text-amber-900 border border-amber-300 py-2.5 px-4 text-xs font-bold transition active:scale-95 flex items-center justify-center gap-2"
-            >
-              <TrendingUp className="h-4 w-4 text-amber-700" />
-              <span>Lihat Detail Watchlist</span>
-            </button>
-          </div>
-
-          {/* Card D: Capaian Aggregat Target Nasional */}
-          <div className="rounded-[24px] bg-white border border-slate-100 p-5 shadow-xs flex flex-col items-center text-center justify-between space-y-4">
-            <div className="w-full text-left">
-              <h2 className="text-lg font-bold text-slate-900 font-['Outfit']">Capaian Realisasi YTD</h2>
-              <p className="text-xs text-slate-400 font-medium">Persentase agregat target pendapatan tahunan.</p>
-            </div>
-
-            {/* Gauge Chart SVG */}
-            <div className="relative flex flex-col items-center justify-center py-2">
-              <svg className="w-44 h-24" viewBox="0 0 100 50">
-                <path
-                  d="M 10 50 A 40 40 0 0 1 90 50"
-                  fill="none"
-                  stroke="#e2e8f0"
-                  strokeWidth="12"
-                  strokeLinecap="round"
-                />
-                <path
-                  d="M 10 50 A 40 40 0 0 1 78 14"
-                  fill="none"
-                  stroke="#044e3a"
-                  strokeWidth="12"
-                  strokeLinecap="round"
-                />
-              </svg>
-              <div className="mt-[-28px]">
-                <span className="text-3xl font-extrabold text-slate-900 tracking-tight font-['Outfit']">74.2%</span>
-                <p className="text-[11px] text-slate-400 font-semibold">Tercapai dari Pagu</p>
-              </div>
-            </div>
-
-            {/* Status Legend */}
-            <div className="flex items-center justify-center gap-3 pt-2 text-[10px] font-bold text-slate-600 border-t border-slate-100 w-full">
-              <span className="flex items-center gap-1">
-                <span className="h-2 w-2 rounded-full bg-[#044e3a]" />
-                Tercapai
-              </span>
-              <span className="flex items-center gap-1">
-                <span className="h-2 w-2 rounded-full bg-[#10b981]" />
-                On Track
-              </span>
-              <span className="flex items-center gap-1">
-                <span className="h-2 w-2 rounded-full bg-slate-300" />
-                Deviasi
-              </span>
-            </div>
-          </div>
+          )}
         </div>
 
         {/* Right Section (3 Columns) */}
@@ -632,59 +929,78 @@ export function MapPage({
                 <Trophy className="h-5 w-5 text-amber-500" />
                 <h2 className="text-lg font-bold text-slate-900 font-['Outfit']">RankFin Liga</h2>
               </div>
-              <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[10px] font-extrabold text-amber-800">
-                Gold Tier
-              </span>
+              {status === "success" && league.data && (
+                <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[10px] font-extrabold text-amber-800">
+                  {goldCount} Gold
+                </span>
+              )}
             </div>
 
             <div className="space-y-3">
-              <div className="p-3 rounded-2xl bg-amber-50/60 border border-amber-200/80 space-y-1">
-                <span className="text-[10px] font-extrabold uppercase text-amber-800 font-['Outfit']">Top Transparency</span>
-                <h4 className="text-xs font-bold text-slate-900">Pemprov Jawa Timur</h4>
-                <p className="text-[11px] text-slate-500">Skor 92.4 • SLAs upload &lt; H+1</p>
-              </div>
-
-              <div className="p-3 rounded-2xl bg-slate-50 border border-slate-100 space-y-1">
-                <span className="text-[10px] font-extrabold uppercase text-emerald-800 font-['Outfit']">Fast Starter Badge</span>
-                <h4 className="text-xs font-bold text-slate-900">Pemprov DKI Jakarta</h4>
-                <p className="text-[11px] text-slate-500">Skor 89.1 • Target Q1 capai 32%</p>
-              </div>
-
-              <div className="p-3 rounded-2xl bg-slate-50 border border-slate-100 space-y-1">
-                <span className="text-[10px] font-extrabold uppercase text-cyan-800 font-['Outfit']">Steady Climber</span>
-                <h4 className="text-xs font-bold text-slate-900">Pemprov Jawa Barat</h4>
-                <p className="text-[11px] text-slate-500">Skor 86.8 • 3 Bulan konsisten naik</p>
-              </div>
+              {status !== "success" ? (
+                <MapStatusMessage status={status} onRetry={onRetry} />
+              ) : league.isError && !league.data ? (
+                <PanelMessage tone="error" onRetry={() => void league.refetch()}>
+                  Gagal memuat
+                </PanelMessage>
+              ) : !league.data ? (
+                <PanelMessage>Memuat data…</PanelMessage>
+              ) : leagueTop.length === 0 ? (
+                <PanelMessage>Belum ada peringkat untuk periode ini.</PanelMessage>
+              ) : (
+                leagueTop.map((item) => {
+                  const tierStyle = TIER_STYLES[item.tier] ?? TIER_STYLES.silver;
+                  return (
+                    <div key={item.regionId} className={`p-3 rounded-2xl border space-y-1 ${tierStyle.card}`}>
+                      <span className={`text-[10px] font-extrabold uppercase font-['Outfit'] ${tierStyle.label}`}>
+                        #{item.rank} · {LEAGUE_TIER_LABELS[item.tier] ?? "—"}
+                      </span>
+                      <h4 className="text-xs font-bold text-slate-900">{item.regionName}</h4>
+                      <p className="text-[11px] text-slate-500">
+                        Skor {item.score} - {item.badges.length > 0 ? item.badges.join(", ") : LEAGUE_TIER_LABELS[item.tier] ?? "—"}
+                      </p>
+                    </div>
+                  );
+                })
+              )}
             </div>
           </div>
 
-          {/* Card F: Telemetri PostGIS & Cache Status */}
+          {/* Card F: Status Data */}
           <div className="relative overflow-hidden rounded-[24px] bg-[#044e3a] p-5 text-white shadow-md flex flex-col justify-between space-y-4">
             <div className="flex items-center justify-between">
-              <span className="text-sm font-semibold text-emerald-100/90">Infrastruktur Telemetri</span>
-              <Activity className="h-4 w-4 text-emerald-300 animate-pulse" />
+              <span className="text-sm font-semibold text-emerald-100/90">Status Data</span>
+              <Activity className="h-4 w-4 text-emerald-300" />
             </div>
             <div className="space-y-2">
               <div className="flex justify-between items-center text-xs border-b border-emerald-700/60 pb-1.5">
-                <span className="text-emerald-200">PostGIS Spatial Latency</span>
-                <span className="font-bold text-white font-['JetBrains_Mono']">24 ms</span>
+                <span className="text-emerald-200">Periode</span>
+                <span className="font-bold text-white font-['JetBrains_Mono']">{periodLabel}</span>
               </div>
               <div className="flex justify-between items-center text-xs border-b border-emerald-700/60 pb-1.5">
-                <span className="text-emerald-200">Redis Cache Hit Rate</span>
-                <span className="font-bold text-white font-['JetBrains_Mono']">99.4%</span>
+                <span className="text-emerald-200">Daerah melapor</span>
+                <span className="font-bold text-white font-['JetBrains_Mono']">
+                  {status !== "success" || !totals
+                    ? "—"
+                    : isPublic
+                      ? `${totals.regionCount} daerah`
+                      : `${totals.reporting}/${totals.regionCount}`}
+                </span>
               </div>
-              <div className="flex justify-between items-center text-xs">
-                <span className="text-emerald-200">15% Cut Precision</span>
-                <span className="font-bold text-emerald-300 font-['JetBrains_Mono']">100.00%</span>
+              <div className="flex justify-between items-center gap-2 text-xs">
+                <span className="text-emerald-200">Pembaruan</span>
+                <span className="font-bold text-emerald-300 font-['JetBrains_Mono'] text-right">
+                  {dataUpdatedAt > 0 ? formatUpdatedAt(new Date(dataUpdatedAt).toISOString()) : "—"}
+                </span>
               </div>
             </div>
             <button
               type="button"
-              onClick={onRetry}
+              onClick={reloadAll}
               className="w-full rounded-xl bg-white/10 hover:bg-white/20 py-2 px-3 text-center text-xs font-bold text-white transition active:scale-95 flex items-center justify-center gap-1.5"
             >
               <RefreshCcw className="h-3.5 w-3.5 text-emerald-300" />
-              <span>Refresh Materialized View</span>
+              <span>Muat ulang data</span>
             </button>
           </div>
         </div>

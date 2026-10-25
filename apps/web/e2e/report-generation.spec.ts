@@ -379,3 +379,65 @@ test.describe("Tier 3: Report Generation Job Enqueueing & Download", () => {
   });
 });
 
+
+// ----------------------------------------------------------------------------
+// "Laporan saya" on /reports (MSW mode; the mock only decodes the token)
+// ----------------------------------------------------------------------------
+function unsignedJwt(claims: Record<string, unknown>): string {
+  const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
+  return `${encode({ alg: "none", typ: "JWT" })}.${encode(claims)}.`;
+}
+
+test.describe("Laporan saya (/reports)", () => {
+  test("viewer submits a report, sees it complete with a working Unduh link, and polling stops", async ({ page }) => {
+    const token = unsignedJwt({ sub: "viewer-e2e", role: "viewer" });
+    await page.addInitScript((value) => {
+      window.localStorage.setItem("petakeu.access_token", value);
+    }, token);
+
+    const reportListRequests: number[] = [];
+    page.on("request", (request) => {
+      const url = new URL(request.url());
+      if (request.method() === "GET" && /\/api(\/v1)?\/reports$/.test(url.pathname)) {
+        reportListRequests.push(Date.now());
+      }
+    });
+
+    await page.goto("/reports");
+    await expect(page.getByRole("heading", { name: "Laporan saya" })).toBeVisible();
+    await expect(page.getByText("Belum ada laporan yang Anda minta.")).toBeVisible();
+
+    // A job created by someone else (no token = dev admin identity) stays invisible.
+    await page.evaluate(async () => {
+      await fetch("/api/reports/export", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ period: "2025-08", regionIds: ["3301"], format: "excel" })
+      });
+    });
+
+    const provinceSelect = page.getByLabel("Pilih provinsi untuk laporan");
+    await expect(provinceSelect.locator("option").first()).toBeAttached();
+    const firstProvince = await provinceSelect.locator("option").first().getAttribute("value");
+    await provinceSelect.selectOption([firstProvince!]);
+    await page.getByRole("button", { name: "Buat laporan" }).click();
+
+    await expect(page.getByText("Laporan dimasukkan ke antrean").first()).toBeVisible();
+    const rows = page.getByTestId("report-job-row");
+    await expect(rows).toHaveCount(1, { timeout: 4_000 });
+    await expect(rows.first()).toHaveAttribute("data-status", "completed", { timeout: 10_000 });
+    await expect(rows.first().getByText("Selesai")).toBeVisible();
+    await expect(page.getByText(/siap diunduh/)).toBeVisible();
+
+    const download = rows.first().getByRole("link", { name: /Unduh laporan/ });
+    const href = await download.getAttribute("href");
+    expect(href).toContain("https://storage.petakeu.local/reports/");
+    const contentType = await page.evaluate(async (url) => (await fetch(url!)).headers.get("content-type"), href);
+    expect(contentType).toContain("pdf");
+
+    // No active jobs -> no further list polling.
+    const settledCount = reportListRequests.length;
+    await page.waitForTimeout(5_000);
+    expect(reportListRequests.length).toBe(settledCount);
+  });
+});

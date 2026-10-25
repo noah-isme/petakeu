@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 
 import { APP_ROUTES, type AppRouteDefinition } from "../config/routes";
-import { BASE_REGIONS } from "../data/regions";
+import { useRegions } from "../hooks/useRegions";
 
 interface CommandPaletteProps {
   open: boolean;
@@ -26,9 +26,9 @@ type ResultItem = {
 };
 
 const QUICK_ACTIONS: ResultItem[] = [
-  { id: 'action-download-template', label: 'Unduh Template CSV', description: 'Download template laporan', icon: Download, path: '/uploads', actionId: 'download-template', category: 'action' },
+  { id: 'action-download-template', label: 'Unduh Templat CSV', description: 'Unduh templat laporan', icon: Download, path: '/uploads', actionId: 'download-template', category: 'action' },
   { id: 'action-new-report', label: 'Buat Laporan Baru', description: 'Ekspor laporan PDF/Excel', icon: Plus, path: '/reports', actionId: 'new-report', category: 'action' },
-  { id: 'action-view-analytics', label: 'Lihat Analitik', description: 'Dashboard analitik eksekutif', icon: FileText, path: '/analytics', actionId: 'view-analytics', category: 'action' }
+  { id: 'action-view-analytics', label: 'Lihat Analitik', description: 'Dasbor analitik eksekutif', icon: FileText, path: '/analytics', actionId: 'view-analytics', category: 'action' }
 ];
 
 const LOCAL_STORAGE_KEY = 'petakeu-command-palette-recent';
@@ -39,6 +39,8 @@ export function CommandPalette({ open, onClose, onNavigate, onAction }: CommandP
   const [recentIds, setRecentIds] = useState<string[]>([]);
   const [isRendered, setIsRendered] = useState(false);
   const [isVisible, setIsVisible] = useState(false);
+  const regionsQuery = useRegions({ level: "regency" });
+  const regencies = useMemo(() => regionsQuery.data ?? [], [regionsQuery.data]);
   
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -103,17 +105,17 @@ export function CommandPalette({ open, onClose, onNavigate, onAction }: CommandP
       category: 'page' as const
     }));
 
-    const regionItems = (BASE_REGIONS || []).map((region) => ({
+    const regionItems = regencies.map((region) => ({
       id: `region-${region.name}`,
       label: region.name,
-      description: `Lihat data provinsi ${region.name}`,
+      description: `Lihat data ${region.name} di peta`,
       icon: MapPin,
       path: `/map?region=${encodeURIComponent(region.name)}`,
       category: 'region' as const
     }));
 
     return [...routeItems, ...regionItems, ...QUICK_ACTIONS];
-  }, []);
+  }, [regencies]);
 
   const results = useMemo(() => {
     if (!query.trim()) {

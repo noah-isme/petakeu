@@ -3,7 +3,7 @@ import { Activity, ArrowDownRight, ArrowUpRight, Landmark, MapPinned, Target, Tr
 import { Card } from "../ui/card";
 import { cn } from "../../lib/utils";
 
-import { formatAmount, formatNumber, formatPercent, formatPeriod } from "./analytics-utils";
+import { formatAmountCompact, formatNumber, formatPercent, formatPeriod } from "./analytics-utils";
 
 import type { AnalyticsKpis } from "../../types/analytics";
 
@@ -34,7 +34,7 @@ export function KpiCards({ kpis, period, publicMode = false }: KpiCardsProps) {
   const cards = [
     {
       label: "Total setoran nasional",
-      value: formatAmount(kpis.nationalTotal, publicMode),
+      value: formatAmountCompact(kpis.nationalTotal, publicMode),
       helper: formatPeriod(period),
       icon: Landmark,
       tone: "bg-emerald-50 text-emerald-700"

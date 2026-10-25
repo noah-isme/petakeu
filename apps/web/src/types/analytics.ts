@@ -21,6 +21,46 @@ export interface ReportingMatrixDetail {
   importedBy: string | null;
   importedAt: string | null;
   validationFindings: ReportingValidationFinding[];
+  /** Free-text note for this cell (`reporting_matrix_notes`); null when none. */
+  note: ReportingMatrixNote | null;
+}
+
+export interface ReportingMatrixNote {
+  note: string;
+  updatedBy: string | null;
+  updatedAt: string | null;
+}
+
+/** A monthly revenue target for one region (`GET/POST /analytics/targets`). */
+export interface RevenueTarget {
+  id: string;
+  regionId: string;
+  regionName: string;
+  regionLevel: number;
+  provinceId?: string;
+  provinceName?: string;
+  /** YYYY-MM */
+  period: string;
+  target: number;
+  createdBy: string;
+  updatedBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RevenueTargetInput {
+  regionId: string;
+  /** YYYY-MM */
+  period: string;
+  target: number;
+}
+
+export interface RevenueTargetListParams {
+  regionId?: string;
+  period?: string;
+  from?: string;
+  to?: string;
+  provinceIds?: string[];
 }
 
 export interface AnalyticsOutlier {
@@ -65,6 +105,10 @@ export interface AnalyticsProvinceMetric {
   provinceId: string | null;
   provinceName: string;
   actual: AnalyticsNumber;
+  /** Server-computed amounts for the selected period (share is stored per payment, not assumed 15%). */
+  grossAmount: AnalyticsNumber;
+  shareAmount: AnalyticsNumber;
+  netAmount: AnalyticsNumber;
   target: AnalyticsNumber;
   achievementPercentage: AnalyticsNumber;
   variancePercentage: AnalyticsNumber;
@@ -86,6 +130,8 @@ export interface AnalyticsReportingCell {
   status: ReportingStatus;
   submittedAt: string | null;
   actual?: number | null;
+  /** True when a note exists for this cell. */
+  hasNote?: boolean;
   detail?: ReportingMatrixDetail;
 }
 

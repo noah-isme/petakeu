@@ -237,7 +237,7 @@ single sign-on and add fine-grained regional scoping for operator accounts.
 
 - [ ] SAML 2.0 / OIDC SSO adapter for government IdP (`sso-adapter.ts`)
 - [ ] Token blocklist / revocation infrastructure (Redis-backed revocation set)
-- [ ] Region-scoped operator accounts (e.g. Province 35 only)
+- [x] Region-scoped operator accounts (e.g. Province 35 only) — `user_region_scopes` (migration 014), admin page `/admin/region-scopes`, `GET /api/me`
 - [ ] Federated user provisioning and attribute mapping
 
 ### 4.3 — Power-User Navigation & UX Polish

@@ -225,6 +225,9 @@ function normalizeProvinceMetric(value: unknown): AnalyticsProvinceMetric {
     provinceId: firstString(source, ["provinceId", "province_id", "id"]),
     provinceName: firstString(source, ["provinceName", "province_name", "name"]) ?? "Provinsi tidak diketahui",
     actual,
+    grossAmount: firstNumber(source, ["grossAmount", "gross_amount"]),
+    shareAmount: firstNumber(source, ["shareAmount", "share_amount"]),
+    netAmount: firstNumber(source, ["netAmount", "net_amount"]),
     target,
     achievementPercentage:
       firstNumber(source, ["achievementPercentage", "achievement_percentage", "achievement", "percentage"]) ??
@@ -291,7 +294,9 @@ function normalizeReportingCell(value: unknown, fallbackPeriod?: string): Analyt
             severity: String(firstValue(item, ["severity", "level"]) ?? "info") as "error" | "warning" | "info",
             message: firstString(item, ["message", "detail", "reason"]) ?? "Validasi perlu ditinjau."
           };
-        })
+        }),
+        // Notes are always read from the detail endpoint, never from the matrix payload.
+        note: null
       }
     : undefined;
 
@@ -300,6 +305,7 @@ function normalizeReportingCell(value: unknown, fallbackPeriod?: string): Analyt
     status: normalizeStatus(firstValue(value, ["status", "state", "value", "compliance"])),
     submittedAt: firstString(value, ["submittedAt", "submitted_at", "reportedAt", "reported_at"]),
     actual: firstNumber(value, ["actual", "amount", "grossAmount", "gross_amount"]),
+    hasNote: asBoolean(firstValue(value, ["hasNote", "has_note"])) ?? false,
     detail
   };
 }
@@ -415,7 +421,7 @@ export async function fetchAnalyticsOverview(params: AnalyticsQueryParams = {}):
 
   if (!response.ok) {
     const message = await response.text();
-    throw new Error(message || `Request failed with status ${response.status}`);
+    throw new Error(message || `Permintaan gagal (status ${response.status})`);
   }
 
   return normalizeAnalyticsOverview(await response.json());

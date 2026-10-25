@@ -1,0 +1,195 @@
+import { useEffect, useMemo, useState } from "react";
+import { Search } from "lucide-react";
+
+import { SortableHeader } from "../ui/SortableHeader";
+import { TablePagination } from "../ui/TablePagination";
+import { paginate, sortRows, useSortState } from "../../lib/table";
+import { REPORTING_STATUS_LABELS } from "../../lib/labels";
+
+import { formatPeriod } from "./analytics-utils";
+import { AnalyticsSection } from "./AnalyticsSection";
+
+import type { AnalyticsReportingCell, AnalyticsReportingMatrix, AnalyticsReportingRow, ReportingStatus } from "../../types/analytics";
+
+export const REPORTING_MATRIX_PAGE_SIZE = 50;
+const SEARCH_DEBOUNCE_MS = 200;
+
+export interface SelectedReportingCell {
+  regionId: string | null;
+  regionName: string;
+  period: string;
+  cell: AnalyticsReportingCell;
+}
+
+/** Sort rank per status: reported > delayed > pending > missing. Unknown statuses rank as pending. */
+const STATUS_RANK: Record<string, number> = { Reporting: 3, Delayed: 2, Pending: 1, Missing: 0 };
+
+function statusRank(status: ReportingStatus | undefined): number | null {
+  if (!status) return null;
+  return STATUS_RANK[status] ?? 1;
+}
+
+function statusClasses(status: ReportingStatus): string {
+  if (status === "Reporting") return "border-emerald-200 bg-emerald-50 text-emerald-800";
+  if (status === "Delayed") return "border-amber-200 bg-amber-50 text-amber-800";
+  return "border-rose-200 bg-rose-50 text-rose-800";
+}
+
+function StatusCell({ cell }: { cell: AnalyticsReportingCell }) {
+  return (
+    <span className={`relative inline-flex min-w-20 justify-center rounded-lg border px-2 py-1 text-[11px] font-bold ${statusClasses(cell.status)}`}>
+      {REPORTING_STATUS_LABELS[cell.status] ?? "—"}
+      {cell.hasNote && (
+        <span
+          className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border-2 border-white bg-sky-500"
+          data-testid="reporting-note-indicator"
+          title="Ada catatan"
+          aria-hidden="true"
+        />
+      )}
+    </span>
+  );
+}
+
+function cellFor(region: AnalyticsReportingRow, period: string, index: number): AnalyticsReportingCell | undefined {
+  return region.cells.find((item) => item.period === period) ?? region.cells[index];
+}
+
+interface MatrixRow {
+  region: AnalyticsReportingRow;
+  key: string;
+  cells: Array<AnalyticsReportingCell | undefined>;
+  reportedCount: number;
+}
+
+type MatrixSortKey = "region" | "reported" | `period:${string}`;
+
+export function ReportingMatrixTable({ data, onSelect }: { data: AnalyticsReportingMatrix; onSelect: (selection: SelectedReportingCell) => void }) {
+  const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const { sort, toggleSort } = useSortState<MatrixSortKey>();
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearch(search.trim().toLocaleLowerCase("id-ID")), SEARCH_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [debouncedSearch, sort.key, sort.dir, data]);
+
+  const rows = useMemo<MatrixRow[]>(
+    () =>
+      data.regions.map((region, index) => {
+        const cells = data.periods.map((period, periodIndex) => cellFor(region, period, periodIndex));
+        return {
+          region,
+          key: region.regionId ?? `${region.regionName}-${index}`,
+          cells,
+          reportedCount: cells.filter((cell) => cell?.status === "Reporting").length
+        };
+      }),
+    [data]
+  );
+
+  const visible = useMemo(() => {
+    const filtered = debouncedSearch
+      ? rows.filter((row) => row.region.regionName.toLocaleLowerCase("id-ID").includes(debouncedSearch))
+      : rows;
+    return sortRows(filtered, sort.key, sort.dir, (row, key) => {
+      if (key === "region") return row.region.regionName;
+      if (key === "reported") return row.reportedCount;
+      const periodIndex = data.periods.indexOf(key.slice("period:".length));
+      return statusRank(row.cells[periodIndex]?.status);
+    });
+  }, [rows, debouncedSearch, sort.key, sort.dir, data.periods]);
+
+  const current = paginate(visible, page, REPORTING_MATRIX_PAGE_SIZE);
+
+  return (
+    <AnalyticsSection
+      title="Matriks kepatuhan pelaporan"
+      description="Status pelaporan setiap kabupaten/kota: Melapor, Terlambat, atau Belum melapor."
+      eyebrow="Kepatuhan"
+    >
+      {data.regions.length === 0 ? (
+        <p className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 p-6 text-sm text-slate-500">Matriks pelaporan belum tersedia.</p>
+      ) : (
+        <div className="space-y-3">
+          <label className="relative block max-w-sm text-xs font-bold text-slate-700">
+            <span className="sr-only">Cari wilayah</span>
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+            <input
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Cari wilayah"
+              className="w-full rounded-xl border border-slate-200 py-2 pl-9 pr-3 text-sm font-medium outline-none focus:border-emerald-500"
+            />
+          </label>
+          <div className="max-h-[70vh] overflow-auto rounded-2xl border border-slate-200" tabIndex={0} aria-label="Tabel matriks pelaporan">
+            <table className="w-full min-w-[760px] text-left text-xs">
+              <thead className="sticky top-0 z-10 bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500">
+                <tr>
+                  <SortableHeader label="Wilayah" sortKey="region" sort={sort} onSort={toggleSort} className="sticky left-0 z-20 bg-slate-50 px-4 py-3 font-extrabold" />
+                  <SortableHeader label="Terlapor" sortKey="reported" sort={sort} onSort={toggleSort} firstDir="desc" align="center" className="px-3 py-3 text-center font-extrabold" />
+                  {data.periods.map((period) => (
+                    <SortableHeader
+                      key={period}
+                      label={formatPeriod(period)}
+                      sortKey={`period:${period}`}
+                      sort={sort}
+                      onSort={toggleSort}
+                      firstDir="desc"
+                      align="center"
+                      className="px-3 py-3 text-center font-extrabold"
+                    />
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {current.rows.length === 0 ? (
+                  <tr>
+                    <td colSpan={data.periods.length + 2} className="px-4 py-6 text-center text-sm text-slate-500">
+                      Tidak ada wilayah yang cocok.
+                    </td>
+                  </tr>
+                ) : (
+                  current.rows.map((row) => (
+                    <tr key={row.key}>
+                      <th scope="row" className="sticky left-0 bg-white px-4 py-3 text-left font-bold text-slate-800">{row.region.regionName}</th>
+                      <td className="px-3 py-2 text-center font-semibold text-slate-700">
+                        {row.reportedCount}/{data.periods.length}
+                      </td>
+                      {data.periods.map((period, index) => {
+                        const cell = row.cells[index];
+                        return (
+                          <td key={`${row.key}-${period}`} className="px-3 py-2 text-center">
+                            {cell ? (
+                              <button
+                                type="button"
+                                className="rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
+                                onClick={() => onSelect({ regionId: row.region.regionId, regionName: row.region.regionName, period, cell })}
+                                aria-label={`Lihat detail ${row.region.regionName} ${formatPeriod(period)}${cell.hasNote ? " (ada catatan)" : ""}`}
+                              >
+                                <StatusCell cell={cell} />
+                              </button>
+                            ) : (
+                              <span className="text-slate-300">—</span>
+                            )}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+          <TablePagination page={current} onPageChange={setPage} label="Navigasi halaman matriks pelaporan" />
+        </div>
+      )}
+    </AnalyticsSection>
+  );
+}

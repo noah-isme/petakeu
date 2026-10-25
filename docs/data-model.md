@@ -215,6 +215,7 @@ interface UploadErrorDetail {
 | `updated_at` | `TIMESTAMPTZ` | `DEFAULT NOW()` | Last status update |
 | `expires_at` | `TIMESTAMPTZ` | | URL expiration timestamp |
 | `summary` | `JSONB` | | Report summary data |
+| `requested_by` | `TEXT` | | JWT `sub` of the requester (migration 010); `system:scheduler` for scheduled jobs; `NULL` for legacy rows (admin-only) |
 
 **Status Transitions**:
 ```
@@ -252,6 +253,8 @@ interface ReportJob {
   expiresAt: string | null;
   expired: boolean;
   summary: ReportSummary;
+  requestedBy?: string;   // requester `sub`; non-admins only see their own jobs
+  errorMessage?: string;  // mapped from `report_jobs.error` for failed jobs
 }
 ```
 
@@ -309,6 +312,11 @@ following hierarchy:
 
 `AUTH_DISABLED=true` injects a development-only admin identity and must not be
 used in production.
+
+Optional claim `regionIds?: string[]` (region UUIDs, not BPS codes). A present
+claim that is not an array of UUID strings is rejected with 401. The claim can
+only narrow a scope stored in `user_region_scopes`; on its own it grants nothing
+(see Region Scope below).
 
 ---
 
@@ -368,6 +376,46 @@ retained as append-only events so the current state can be audited.
 | `status_code` | `INTEGER` | | HTTP response status |
 | `ip_address` / `user_agent` | `TEXT` | | Request origin metadata |
 | `details` | `JSONB` | | Structured event metadata |
+
+---
+
+### 11. Region Scope
+
+**Table**: `user_region_scopes` (migration 014)
+
+| Field | Type | Constraints | Description |
+|-------|------|-------------|-------------|
+| `user_sub` | `TEXT` | PK part | JWT subject |
+| `region_id` | `UUID` | PK part, `FK → regions.id ON DELETE RESTRICT` | Allowed province or regency |
+| `created_by` | `TEXT` | `NOT NULL` | Admin who assigned the row |
+| `created_at` | `TIMESTAMPTZ` | `DEFAULT NOW()` | Assignment time |
+
+Effective scope: admin → unrestricted; user with zero rows → unrestricted;
+otherwise expand(rows) ∩ expand(claim) when a `regionIds` claim is present,
+where expand adds every descendant region via `regions.parent_id`.
+
+---
+
+### 12. Reporting-Matrix Note
+
+**Table**: `reporting_matrix_notes` (migration 012) — one note (1-2000 chars) per
+`(region_id, period)`, with `created_by`/`updated_by` (JWT `sub`) and timestamps.
+Writes are audited (`event: 'reporting_note'`).
+
+---
+
+### 13. Saved View
+
+**Table**: `saved_views` (migration 013) — `{ user_sub, page ('map'|'analytics'),
+name (1-80 chars), params JSONB }`, unique per `(user_sub, page, name)`.
+
+---
+
+### 14. Fiscal Alert Event
+
+**Table**: `fiscal_alert_events` (migration 011) — one row per
+`(region_id, period, category)` with `category` `red`/`orange`, `irf`, `reasons`
+and `channels` (delivered channels; a row without `email` is still pending).
 
 ---
 
@@ -539,6 +587,10 @@ interface RevenueTargetInput {
 
 #### Governance API
 ```typescript
+// GET /api/approvals?status=&period=&page=&pageSize=   (operator, admin; scoped operators see in-scope uploads only)
+//   -> { data: ApprovalWorkflowListItem[]; total: number; page: number; pageSize: number }
+//   ApprovalWorkflowListItem = ApprovalWorkflow & { upload: { filename, createdBy, rowCount, confirmedAt } }
+// GET /api/approvals/periods/locks   (viewer+) -> { data: { period, lockedAt, lockedBy, reason? }[] }
 // POST /api/approvals/uploads/:uploadId/submit
 // POST /api/approvals/uploads/:workflowId/review
 // POST /api/approvals/uploads/:workflowId/approve
@@ -548,6 +600,27 @@ interface ApprovalReviewInput {
   notes?: string;
   metadata?: Record<string, unknown>;
 }
+```
+
+---
+
+#### Notes, Saved Views, Scope, Freshness, Alerts
+```typescript
+// GET    /api/analytics/reporting-matrix/:regionId/:period  -> detail gains `note: { note, updatedBy, updatedAt } | null`
+// PUT    /api/analytics/reporting-matrix/:regionId/:period/note   (operator+) body { note } -> 200 { data: note }
+// DELETE /api/analytics/reporting-matrix/:regionId/:period/note   (operator+) -> 204
+// GET    /api/saved-views?page=map|analytics   (viewer+) -> { data: SavedView[] } (own views only)
+// POST   /api/saved-views   (viewer+) body { page, name, params } -> 201; 409 on duplicate name
+// DELETE /api/saved-views/:id   (viewer+) -> 204; 404 when not the owner
+// GET    /api/me   (any authenticated role)
+//   -> { data: { sub, role, scope: { unrestricted, regionIds, regions: { regionId, name, level }[] } } }
+// GET    /api/admin/region-scopes            (admin) -> { data: { userSub, scoped, lastSeenAt, regions }[] }
+// GET    /api/admin/region-scopes/:userSub   (admin) -> { data: { userSub, regions } }
+// PUT    /api/admin/region-scopes/:userSub   (admin) body { regionIds: string[] } (0-200 UUIDs; [] clears)
+// GET    /api/meta/freshness   (any authenticated role, incl. public)
+//   -> { data: { dataAsOf: string | null; mvRefreshedAt: string | null; lastUploadId: string | null } }
+// GET    /api/defisitwatch/alerts?since=<ISO>&limit=50   (viewer+)
+//   -> { data: { id, regionId, regionName, period, category, irf, reasons, createdAt }[] }
 ```
 
 ---
@@ -591,6 +664,11 @@ interface ApprovalReviewInput {
 | Staged upload | blocking errors prevent confirmation; warnings require acknowledgement; row revisions are optimistic-locked |
 | Region alias | normalized alias is unique within level/parent scope while active |
 | JWT role | role must be one of `public`, `viewer`, `operator`, `admin` |
+| JWT `regionIds` | when present, an array of UUID strings |
+| Reporting note | 1-2000 characters, one per region/month |
+| Saved view | name 1-80 characters, unique per user/page; page `map` or `analytics` |
+| Region scope | 0-200 region UUIDs per user; `ON DELETE RESTRICT` on regions |
+| Alert event | unique per region/period/category; category `red` or `orange` |
 
 ---
 
@@ -604,6 +682,7 @@ interface ApprovalReviewInput {
 | 1.3 (applied) | Approval workflows and fiscal-period locks (`006_approval_workflow.sql`) |
 | 1.4 (pending release) | Staged ingestion, canonical aliases, and source financial values (`007_staged_ingestion.sql`) |
 | 1.5 (pending release) | Persisted report-builder filters (`008_report_filters.sql`) |
+| 1.6 (pending release) | `report_jobs.requested_by` (`010`), `fiscal_alert_events` (`011`), `reporting_matrix_notes` (`012`), `saved_views` (`013`), `user_region_scopes` (`014`) |
 | 2.0 (future) | Historical boundary changes table and optional payment partitioning |
 
 ---

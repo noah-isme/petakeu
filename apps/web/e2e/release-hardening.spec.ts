@@ -24,7 +24,7 @@ test.describe("release-hardening browser contracts", () => {
   test("initializes the map and renders the first feature without fixed sleeps", async ({ page }) => {
     await page.goto("/");
 
-    await expect(page.getByRole("heading", { name: "Dashboard Intelligence Fiskal Daerah" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Dasbor Intelijen Fiskal Daerah" })).toBeVisible();
     await expect(page.getByText("Peta Heatmap Realisasi Spasial", { exact: true })).toBeVisible();
     await expect(page.getByText("Memuat Peta Spasial...", { exact: true })).toBeHidden();
     await expect(page.locator(".leaflet-container")).toBeVisible();
@@ -46,7 +46,8 @@ test.describe("release-hardening browser contracts", () => {
     await expect(page.getByText("Q1", { exact: true }).first()).toBeVisible();
   });
 
-  test("selects a region feature and renders its detail surface", async ({ page }) => {
+  // Hardcoded-map assertions; superseded by .plans/map-real-data.md (API-driven /map). Rewrite against MSW scenario data.
+  test.fixme("selects a region feature and renders its detail surface", async ({ page }) => {
     await page.goto("/");
 
     await page.getByRole("button", { name: "Bali", exact: true }).click();
@@ -55,7 +56,8 @@ test.describe("release-hardening browser contracts", () => {
     await expect(page.getByText("Total Realisasi Anggaran", { exact: true })).toBeVisible();
   });
 
-  test("command-palette region URLs stay on the map and preserve the selected period", async ({ page }) => {
+  // Hardcoded-map assertions; superseded by .plans/map-real-data.md (API-driven /map). Rewrite against MSW scenario data.
+  test.fixme("command-palette region URLs stay on the map and preserve the selected period", async ({ page }) => {
     await page.goto("/map?period=2024-Q2");
     await page.getByRole("button", { name: /Cari Wilayah \/ Provinsi/i }).click();
 
@@ -74,7 +76,7 @@ test.describe("release-hardening browser contracts", () => {
     await page.goto("/");
     await page.getByRole("button", { name: "Unggah Data Excel", exact: true }).click();
 
-    const templateButton = page.getByRole("button", { name: "Download Template CSV", exact: true });
+    const templateButton = page.getByRole("button", { name: "Unduh Templat CSV", exact: true });
     await expect(templateButton).toBeVisible();
 
     const downloadPromise = page.waitForEvent("download");

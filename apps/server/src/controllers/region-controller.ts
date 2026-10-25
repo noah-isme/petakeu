@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 
 import { regionService } from "../services/region-service";
 import { asyncHandler } from "../utils/async-handler";
+import { requestParam } from "../utils/request-param";
 
 const listRegions = asyncHandler(async (req: Request, res: Response) => {
   const { level, parent } = req.query as { level?: string; parent?: string };
@@ -23,7 +24,7 @@ const listRegions = asyncHandler(async (req: Request, res: Response) => {
 });
 
 const getRegionSummary = asyncHandler(async (req: Request, res: Response) => {
-  const { id } = req.params;
+  const id = requestParam(req, "id");
   const { from, to } = req.query as { from?: string; to?: string };
 
   const summary = await regionService.getRegionSummary(id, { from, to });

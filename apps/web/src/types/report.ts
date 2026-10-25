@@ -52,4 +52,18 @@ export interface ReportJob {
   expiresAt?: string;
   errorMessage?: string;
   summary?: ReportSummary | null;
+  /** JWT `sub` of the requester (`system:scheduler` for scheduled jobs); absent on legacy jobs. */
+  requestedBy?: string;
+  periodFrom?: string;
+  periodTo?: string;
+  provinceIds?: string[];
+  /** Server-normalised values (e.g. `average_monthly`, `executive-summary`). */
+  rankingCriterion?: string;
+  amountBasis?: ReportAmountBasis;
+  reportType?: string;
+}
+
+export interface ReportJobListParams {
+  status?: ReportStatus;
+  limit?: number;
 }

@@ -33,13 +33,19 @@ Complete reference for all environment variables in the Petakeu monorepo.
 | `REPORT_SCHEDULE_MONTHLY_CRON` | No | — | Optional 5-field cron expression for monthly executive PDF reports |
 | `REPORT_SCHEDULE_TIMEZONE` | No | `Asia/Jakarta` | IANA timezone used to evaluate scheduled report cadence |
 | `REPORT_SCHEDULE_REGION_IDS` | No | — | Comma/space-separated region UUIDs included in scheduled reports |
-| `SMTP_HOST` | No | — | SMTP host; required with schedule settings to send email |
+| `SMTP_HOST` | No | — | SMTP host; required with schedule settings to send email, and (with `SMTP_USER`, `SMTP_PASS`, `EMAIL_TO`) for IRF alert digests |
 | `SMTP_PORT` | No | `587` | SMTP port (`465` implies secure transport by default) |
 | `SMTP_SECURE` | No | Inferred from port | Set `true` for TLS SMTP transport |
-| `SMTP_USER` / `SMTP_PASS` | No | — | Optional paired SMTP credentials |
+| `SMTP_USER` / `SMTP_PASS` | No | — | Paired SMTP credentials. Optional for scheduled reports; required (with `SMTP_HOST` and `EMAIL_TO`) for IRF alert digests. When any of the four is missing, alert email is a no-op: events are still recorded in `fiscal_alert_events` and stay pending until email is configured. |
 | `REPORT_EMAIL_FROM` | No | — | Sender address for scheduled report emails |
 | `REPORT_EMAIL_TO` | No | — | Comma/space-separated recipient addresses |
 | `REPORT_EMAIL_SUBJECT` | No | `Petakeu Executive Revenue Summary` | Subject prefix for automated report emails |
+| `ALERTS_ENABLED` | No | `true` | Set to `false` to disable IRF alert evaluation entirely (kill switch; no queries run). Evaluation runs via the `alert-evaluation` BullMQ queue after each MV refresh cron and after an upload is confirmed. |
+| `ALERTS_MIN_COVERAGE` | No | `0.8` | Minimum share (0-1) of regencies that must have reported for a period before alerts are evaluated. Below it the run is skipped and logged at warn. Lower it if provinces are uploaded one at a time. |
+| `EMAIL_TO` | No | — | Recipient(s) of the IRF alert digest (comma-separated). There is no default recipient: without `EMAIL_TO` (or without `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`) alerts are recorded as pending and sent in one digest once email is configured. |
+| `EMAIL_FROM` | No | `noreply@petakeu.jatim.go.id` | Sender address for the IRF alert digest |
+| `EMAIL_TEMPLATE` | No | `https://defisitwatch.jatim.go.id/detail/{regionId}` | Per-region link in the alert digest; `{regionId}` is replaced with the region UUID |
+| `WHATSAPP_ENABLED` / `WHATSAPP_API_KEY` / `WHATSAPP_PHONE_NUMBER` | No | — | WhatsApp alert channel (placeholder that only logs, once per run, when `WHATSAPP_ENABLED=true` and an API key is set) |
 
 ---
 

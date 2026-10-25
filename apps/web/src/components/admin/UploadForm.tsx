@@ -90,7 +90,7 @@ export function UploadForm({ onUploaded }: UploadFormProps) {
         onDrop={handleDrop}
         role="button"
         tabIndex={0}
-        aria-label="Unggah file Excel dengan drag & drop"
+        aria-label="Unggah file Excel dengan seret dan lepas"
         onKeyDown={(event) => {
           if (event.key === "Enter" || event.key === " ") {
             event.preventDefault();

@@ -34,5 +34,10 @@ approvalRouter.post('/periods/:period/unlock', requireRole('admin'), approvalCon
 approvalRouter.post('/periods/lock', requireRole('admin'), approvalController.lockPeriod);
 approvalRouter.post('/periods/unlock', requireRole('admin'), approvalController.unlockPeriod);
 
+// The approval queue is for operators and admins only; viewers have no business there.
+approvalRouter.get('/', canSubmitOrReview, approvalController.list);
+// `/:workflowId` only matches one segment, so `/periods/locks` is never shadowed.
+approvalRouter.get('/periods/locks', canRead, approvalController.listLocks);
+
 approvalRouter.get('/uploads/:workflowId', canRead, approvalController.get);
 approvalRouter.get('/:workflowId', canRead, approvalController.get);

@@ -1,3 +1,5 @@
+import type { ApprovalStatus } from './approval';
+
 export type UploadStatus =
   | 'queued'
   | 'processing'
@@ -58,6 +60,13 @@ export interface UploadRecord {
   rowCount?: number;
   validRowCount?: number;
   warningCount?: number;
+  /** Approval workflow of this upload (list/get only); `null` when never submitted. */
+  approval?: UploadApprovalRef | null;
+}
+
+export interface UploadApprovalRef {
+  workflowId: string;
+  status: ApprovalStatus;
 }
 
 export interface UploadRequest {

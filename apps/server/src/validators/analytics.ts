@@ -66,6 +66,19 @@ export const targetRegistrationSchema = z
   })
   .strict();
 
+export const REPORTING_NOTE_MAX_LENGTH = 2000;
+
+export const reportingNoteSchema = z
+  .object({
+    note: z.string().trim().min(1, 'Catatan wajib diisi').max(REPORTING_NOTE_MAX_LENGTH, 'Catatan maksimal 2000 karakter'),
+  })
+  .strict();
+
+export const reportingNoteParamsSchema = z.object({
+  regionId: uuidSchema,
+  period: analyticsPeriodSchema,
+});
+
 export const targetListQuerySchema = z.object({
   regionId: uuidSchema.optional(),
   period: analyticsPeriodSchema.optional(),
@@ -77,6 +90,7 @@ export const targetListQuerySchema = z.object({
 export type AnalyticsOverviewQueryInput = z.infer<typeof analyticsOverviewQuerySchema>;
 export type AnalyticsRankingQueryInput = z.infer<typeof analyticsRankingQuerySchema>;
 export type TargetRegistrationInput = z.infer<typeof targetRegistrationSchema>;
+export type ReportingNoteInput = z.infer<typeof reportingNoteSchema>;
 export type TargetListQueryInput = z.infer<typeof targetListQuerySchema>;
 
 function getSingleQueryValue(value: unknown): unknown {

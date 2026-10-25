@@ -1,18 +1,11 @@
-import { Cpu, Database, Globe2, ShieldCheck, Layers, Sparkles, CheckCircle2, Activity } from "lucide-react";
+import { Cpu, Database, Globe2, ShieldCheck, Layers, Sparkles, CheckCircle2 } from "lucide-react";
 
 export function AboutPage() {
   const techStack = [
-    { title: "Frontend Engine", detail: "React 18 + Vite + Leaflet GeoJSON + Recharts", icon: Globe2 },
-    { title: "Geospatial Database", detail: "PostgreSQL / PostGIS (Spatial Index ST_AsGeoJSON)", icon: Database },
-    { title: "Backend API Layer", detail: "Node.js + Express + Zod Schema Validation", icon: Cpu },
-    { title: "Data Caching", detail: "Redis Cache Layer & Materialized View Aggregations", icon: Layers }
-  ];
-
-  const systemMetrics = [
-    { label: "PostGIS Spatial Latency", value: "24 ms", status: "Optimal" },
-    { label: "15% Cut Engine Precision", value: "100.00%", status: "Verified" },
-    { label: "Redis Cache Hit Rate", value: "99.4%", status: "Active" },
-    { label: "GeoJSON Payload Compression", value: "gzip (28 KB)", status: "Fast" }
+    { title: "Antarmuka Web", detail: "React 19 + Vite + Leaflet GeoJSON + Recharts", icon: Globe2 },
+    { title: "Basis Data Geospasial", detail: "PostgreSQL / PostGIS (indeks spasial, ST_AsGeoJSON)", icon: Database },
+    { title: "Lapisan API", detail: "Node.js + Express + validasi skema Zod", icon: Cpu },
+    { title: "Tembolok Data", detail: "Tembolok Redis & agregasi materialized view", icon: Layers }
   ];
 
   return (
@@ -24,14 +17,14 @@ export function AboutPage() {
             <Sparkles className="h-6 w-6" />
           </div>
           <div>
-            <span className="text-[10px] font-extrabold uppercase tracking-widest text-emerald-700 font-['Outfit']">Enterprise Platform</span>
-            <h2 className="text-2xl font-bold text-slate-900 font-['Outfit']">Petakeu — Regional Revenue Intelligence</h2>
+            <span className="text-[10px] font-extrabold uppercase tracking-widest text-emerald-700 font-['Outfit']">Platform Internal</span>
+            <h2 className="text-2xl font-bold text-slate-900 font-['Outfit']">Petakeu — Intelijen Pendapatan Daerah</h2>
           </div>
         </div>
         <p className="mt-2 text-sm leading-relaxed text-slate-600">
           Petakeu adalah platform internal tingkat eksekutif untuk memantau, memvisualisasikan, dan menganalisis realisasi
           pendapatan daerah seluruh Indonesia melalui peta interaktif choropleth, validasi berkas Excel otomatis, dan
-          perhitungan potongan wajib 15% secara real-time.
+          perhitungan potongan wajib 15% dari data unggahan terkonfirmasi.
         </p>
 
         {/* Architecture Grid */}
@@ -56,25 +49,6 @@ export function AboutPage() {
         </div>
       </section>
 
-      {/* System Metrics Grid */}
-      <section className="rounded-[24px] border border-slate-100 bg-white p-7 shadow-xs">
-        <div className="flex items-center gap-3 mb-5">
-          <Activity className="h-5 w-5 text-cyan-600" />
-          <h3 className="text-lg font-bold text-slate-900 font-['Outfit']">Status Performa & Infrastruktur Telemetri</h3>
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {systemMetrics.map((item) => (
-            <div key={item.label} className="rounded-2xl border border-slate-200 bg-slate-50/80 p-4 space-y-1">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{item.label}</span>
-              <div className="text-2xl font-extrabold text-slate-900 font-['Outfit']">{item.value}</div>
-              <span className="inline-block text-[10px] font-bold text-emerald-800 bg-emerald-100 border border-emerald-200 px-2 py-0.5 rounded-md">
-                {item.status}
-              </span>
-            </div>
-          ))}
-        </div>
-      </section>
-
       {/* Value Pillars */}
       <div className="grid gap-5 md:grid-cols-2">
         <div className="rounded-[24px] border border-slate-100 bg-white p-6 shadow-xs transition hover:shadow-md">
@@ -83,7 +57,7 @@ export function AboutPage() {
             <h3 className="text-base font-bold text-slate-900 font-['Outfit']">Transparansi Basis Data Spasial</h3>
           </div>
           <p className="text-xs text-slate-500 leading-relaxed">
-            Data spasial PostGIS terintegrasi penuh dengan materialized views untuk memastikan sinkronisasi anggaran 100% akurat
+            Data spasial PostGIS terintegrasi dengan materialized view untuk agregasi anggaran yang konsisten
             antara pusat dan daerah.
           </p>
         </div>

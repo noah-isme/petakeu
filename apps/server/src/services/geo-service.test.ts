@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { buildChoropleth } from "./geo-service";
+import { buildChoropleth, listPeriods } from "./geo-service";
 
 const { query, cacheCalls } = vi.hoisted(() => ({
   query: vi.fn(),
@@ -104,3 +104,28 @@ describe("buildChoropleth", () => {
   });
 });
 
+describe("listPeriods", () => {
+  it("returns distinct months newest first as returned by the database", async () => {
+    query.mockResolvedValueOnce({ rows: [{ period: "2026-09" }, { period: "2026-08" }] });
+
+    await expect(listPeriods()).resolves.toEqual(["2026-09", "2026-08"]);
+    expect(query).toHaveBeenCalledTimes(1);
+    expect(String(query.mock.calls[0][0])).toMatch(/mv_payments_with_cut/);
+    expect(String(query.mock.calls[0][0])).toMatch(/ORDER BY period DESC/);
+  });
+
+  it("returns an empty list when there is no data", async () => {
+    query.mockResolvedValueOnce({ rows: [] });
+
+    await expect(listPeriods()).resolves.toEqual([]);
+  });
+
+  it("caches under the geo choropleth prefix so upload invalidation clears it", async () => {
+    query.mockResolvedValueOnce({ rows: [] });
+
+    await listPeriods();
+    expect(cacheCalls).toHaveLength(1);
+    expect(cacheCalls[0].key).toBe("choropleth:periods");
+    expect(cacheCalls[0].options?.keyPrefix).toBe("petakeu:geo");
+  });
+});

@@ -17,13 +17,13 @@ describe("API error handling", () => {
 
   it("keeps HTTP status, message, and server details for JSON errors", () => {
     const error = createApiHttpError(409, {
-      error: "Staged row has changed; reload before editing",
+      error: "Baris telah berubah; muat ulang sebelum mengedit",
       details: { rowId: "row-1", revision: 4 }
     });
 
     expect(error).toBeInstanceOf(ApiHttpError);
     expect(error.status).toBe(409);
-    expect(error.message).toContain("Staged row has changed");
+    expect(error.message).toContain("Baris telah berubah");
     expect(error.details).toEqual({ rowId: "row-1", revision: 4 });
   });
 
@@ -210,5 +210,60 @@ describe("fetchWithTimeout & apiClient timeout/abort resilience", () => {
 
   it("verifies DEFAULT_API_TIMEOUT_MS constant is 30,000", () => {
     expect(DEFAULT_API_TIMEOUT_MS).toBe(30_000);
+  });
+});
+
+describe("map data endpoints", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+
+  function mockJson(body: unknown) {
+    return vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } })
+    );
+  }
+
+  function requestedUrl(spy: ReturnType<typeof mockJson>, call = 0): URL {
+    return new URL(String(spy.mock.calls[call][0]));
+  }
+
+  it("getPeriods unwraps the data envelope", async () => {
+    const spy = mockJson({ data: ["2026-09", "2026-08"] });
+    await expect(apiClient.getPeriods()).resolves.toEqual(["2026-09", "2026-08"]);
+    expect(requestedUrl(spy).pathname).toMatch(/\/geo\/periods$/);
+  });
+
+  it("getChoropleth sends public=1 only when publicMode is requested", async () => {
+    const spy = mockJson({ type: "FeatureCollection", features: [], metadata: {} });
+    await apiClient.getChoropleth("2026-08", { publicMode: true });
+    await apiClient.getChoropleth("2026-08", { timeout: 30 });
+
+    const publicUrl = requestedUrl(spy, 0);
+    expect(publicUrl.searchParams.get("period")).toBe("2026-08");
+    expect(publicUrl.searchParams.get("public")).toBe("1");
+
+    const privateUrl = requestedUrl(spy, 1);
+    expect(privateUrl.searchParams.get("period")).toBe("2026-08");
+    expect(privateUrl.searchParams.has("public")).toBe(false);
+    expect(privateUrl.searchParams.has("publicMode")).toBe(false);
+    expect(privateUrl.searchParams.has("timeout")).toBe(false);
+  });
+
+  it("getWatchlist and getLeague send periode, not period", async () => {
+    const spy = mockJson({ data: [] });
+    await expect(apiClient.getWatchlist("2026-08")).resolves.toEqual([]);
+    await expect(apiClient.getLeague("2026-08")).resolves.toEqual([]);
+
+    const watchlistUrl = requestedUrl(spy, 0);
+    expect(watchlistUrl.pathname).toMatch(/\/defisitwatch\/watchlist$/);
+    expect(watchlistUrl.searchParams.get("periode")).toBe("2026-08");
+    expect(watchlistUrl.searchParams.has("period")).toBe(false);
+
+    const leagueUrl = requestedUrl(spy, 1);
+    expect(leagueUrl.pathname).toMatch(/\/rankfin\/league$/);
+    expect(leagueUrl.searchParams.get("periode")).toBe("2026-08");
+    expect(leagueUrl.searchParams.has("period")).toBe(false);
   });
 });

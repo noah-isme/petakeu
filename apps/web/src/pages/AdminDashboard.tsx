@@ -60,7 +60,7 @@ export function AdminDashboard() {
     <div className="admin-dashboard">
       <section className="card">
         <h2>Unggah Excel Bulanan</h2>
-        <p>Gunakan template standar (kode_daerah, nama_daerah, periode, setoran). Sistem akan memvalidasi dan mem-parsing otomatis.</p>
+        <p>Gunakan template standar (kode_daerah, nama_daerah, periode, setoran). Sistem akan memvalidasi dan membaca berkas secara otomatis.</p>
         <UploadForm onUploaded={handleUploaded} />
       </section>
 

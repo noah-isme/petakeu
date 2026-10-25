@@ -188,9 +188,9 @@ export function AuditLogInspector() {
     >
       <div className="flex flex-col gap-4 border-b border-slate-100 px-5 py-5 sm:px-7 lg:flex-row lg:items-start lg:justify-between">
         <div>
-          <p className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-emerald-700">Enterprise governance</p>
+          <p className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-emerald-700">Tata kelola sistem</p>
           <h2 id="audit-log-title" className="mt-1 text-xl font-bold tracking-tight text-slate-900">
-            Audit trail inspector
+            Penelusuran jejak audit
           </h2>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">
             Telusuri aktivitas perubahan dan akses untuk kebutuhan kepatuhan. Filter dikirim sebagai kecocokan tepat sesuai kontrak API audit.
@@ -223,7 +223,7 @@ export function AuditLogInspector() {
 
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           <label className="text-xs font-bold text-slate-600" htmlFor="audit-event">
-            Event
+            Peristiwa
             <input
               id="audit-event"
               value={draftFilters.event}
@@ -243,7 +243,7 @@ export function AuditLogInspector() {
             />
           </label>
           <label className="text-xs font-bold text-slate-600" htmlFor="audit-resource">
-            Resource
+            Sumber daya
             <input
               id="audit-resource"
               value={draftFilters.resource}
@@ -253,12 +253,12 @@ export function AuditLogInspector() {
             />
           </label>
           <label className="text-xs font-bold text-slate-600" htmlFor="audit-user-id">
-            User ID
+            ID Pengguna
             <input
               id="audit-user-id"
               value={draftFilters.userId}
               onChange={(event) => updateFilter("userId", event.target.value)}
-              placeholder="UUID atau subject JWT"
+              placeholder="UUID atau sub JWT"
               className="mt-1.5 min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
             />
           </label>
@@ -328,13 +328,13 @@ export function AuditLogInspector() {
 
       <div className="overflow-x-auto" tabIndex={0} aria-label="Tabel log audit" aria-busy={query.isFetching}>
         <table className="min-w-[1100px] w-full border-collapse text-left">
-          <caption className="sr-only">Daftar log audit yang dapat difilter berdasarkan event, aksi, resource, user, dan waktu</caption>
+          <caption className="sr-only">Daftar log audit yang dapat difilter berdasarkan peristiwa, aksi, sumber daya, pengguna, dan waktu</caption>
           <thead className="bg-white text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
             <tr>
               <th className="whitespace-nowrap px-4 py-4" scope="col">Waktu</th>
-              <th className="whitespace-nowrap px-4 py-4" scope="col">Event / aksi</th>
-              <th className="whitespace-nowrap px-4 py-4" scope="col">User</th>
-              <th className="whitespace-nowrap px-4 py-4" scope="col">Resource</th>
+              <th className="whitespace-nowrap px-4 py-4" scope="col">Peristiwa / aksi</th>
+              <th className="whitespace-nowrap px-4 py-4" scope="col">Pengguna</th>
+              <th className="whitespace-nowrap px-4 py-4" scope="col">Sumber daya</th>
               <th className="whitespace-nowrap px-4 py-4" scope="col">Endpoint</th>
               <th className="whitespace-nowrap px-4 py-4" scope="col">Hasil</th>
               <th className="whitespace-nowrap px-4 py-4" scope="col">Detail</th>
@@ -351,7 +351,7 @@ export function AuditLogInspector() {
               <tr>
                 <td colSpan={7} className="px-4 py-12 text-center" role="status">
                   <p className="font-semibold text-slate-700">Tidak ada log yang cocok.</p>
-                  <p className="mt-1 text-sm text-slate-500">Coba ubah filter event, user, resource, atau rentang waktu.</p>
+                  <p className="mt-1 text-sm text-slate-500">Coba ubah filter peristiwa, pengguna, sumber daya, atau rentang waktu.</p>
                 </td>
               </tr>
             ) : (

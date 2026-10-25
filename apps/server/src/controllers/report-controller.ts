@@ -7,14 +7,43 @@ import { AppError } from "../utils/app-error";
 import { reportRequestSchema } from "../validators/report";
 import { logger } from "../utils/logger";
 import { reportsTotal } from "../utils/metrics";
+import { requestParam } from "../utils/request-param";
+
+import type { ReportActor, ReportStatus } from "../types/report";
+
+const REPORT_STATUS_FILTERS: readonly ReportStatus[] = ["queued", "processing", "completed", "failed"];
+
+function reportActor(req: Request): ReportActor {
+  if (!req.user?.sub) {
+    throw new AppError("Tidak terautentikasi", 401);
+  }
+  return { sub: req.user.sub, role: req.user.role };
+}
+
+function parseStatusFilter(value: unknown): ReportStatus | undefined {
+  if (value === undefined || value === "") return undefined;
+  if (typeof value === "string" && (REPORT_STATUS_FILTERS as readonly string[]).includes(value)) {
+    return value as ReportStatus;
+  }
+  throw new AppError("Filter status laporan tidak valid", 400);
+}
+
+function parseLimit(value: unknown): number | undefined {
+  if (value === undefined || value === "") return undefined;
+  const parsed = typeof value === "string" ? Number(value) : NaN;
+  if (!Number.isInteger(parsed) || parsed < 1) {
+    throw new AppError("Batas daftar laporan tidak valid", 400);
+  }
+  return parsed;
+}
 
 const enqueueReport = asyncHandler(async (req: Request, res: Response) => {
   const parseResult = reportRequestSchema.safeParse(req.body);
   if (!parseResult.success) {
-    throw new AppError("Invalid report payload", 400, parseResult.error.flatten());
+    throw new AppError("Data permintaan laporan tidak valid", 400, parseResult.error.flatten());
   }
 
-  const job = await reportService.enqueueReport(parseResult.data);
+  const job = await reportService.enqueueReport(parseResult.data, reportActor(req));
   reportsTotal.inc({ format: parseResult.data.format, status: 'queued' });
   logger.info({
     jobId: job.jobId,
@@ -49,16 +78,19 @@ const enqueueReport = asyncHandler(async (req: Request, res: Response) => {
   res.status(201).json({ data: job });
 });
 
-const listReports = asyncHandler(async (_req: Request, res: Response) => {
-  const jobs = await reportService.listReports();
+const listReports = asyncHandler(async (req: Request, res: Response) => {
+  const jobs = await reportService.listReports(reportActor(req), {
+    status: parseStatusFilter(req.query.status),
+    limit: parseLimit(req.query.limit),
+  });
   res.json({ data: jobs });
 });
 
 const getReportById = asyncHandler(async (req: Request, res: Response) => {
-  const { id } = req.params;
-  const job = await reportService.getReport(id);
+  const id = requestParam(req, "id");
+  const job = await reportService.getReport(id, reportActor(req));
   if (!job) {
-    throw new AppError("Report job not found", 404);
+    throw new AppError("Laporan tidak ditemukan", 404);
   }
 
   res.json({ data: job });

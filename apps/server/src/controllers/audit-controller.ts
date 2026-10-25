@@ -10,7 +10,7 @@ const listAuditLogs = asyncHandler(async (req: Request, res: Response) => {
   const parsedOffset = offset ? parseInt(String(offset), 10) : 0;
 
   if (isNaN(parsedLimit) || isNaN(parsedOffset)) {
-    res.status(400).json({ error: 'Invalid limit or offset: must be a number' });
+    res.status(400).json({ error: 'Parameter limit atau offset tidak valid: harus berupa angka' });
     return;
   }
 

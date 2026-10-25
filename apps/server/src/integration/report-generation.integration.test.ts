@@ -119,7 +119,7 @@ describe('POST /api/reports/export -> report worker pipeline', () => {
     });
 
     expect(response.status).toBe(403);
-    expect(response.body.error).toMatch(/Insufficient permissions/i);
+    expect(response.body.error).toMatch(/Peran Anda tidak memiliki izin/i);
   });
 
   it('queues an Excel export, persists it in MinIO, and exposes a completed presigned URL', async () => {
