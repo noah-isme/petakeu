@@ -18,6 +18,16 @@ function readPackage(pkg) {
     };
   }
 
+  // ExcelJS still declares uuid 8.x. Its runtime only uses v4(), which is
+  // compatible with the patched uuid 11.x release and avoids the vulnerable
+  // v3/v5 buffer handling in the older package.
+  if (pkg.name === "exceljs") {
+    pkg.dependencies = {
+      ...pkg.dependencies,
+      uuid: "11.1.1"
+    };
+  }
+
   return pkg;
 }
 
