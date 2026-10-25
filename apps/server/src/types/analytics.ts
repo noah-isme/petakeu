@@ -82,6 +82,10 @@ export interface AnalyticsProvinceComparison {
   provinceId?: string;
   provinceName: string;
   actual: number;
+  /** Gross, regional share (potongan Pemda) and net amounts for `period`, independent of `amountBasis`. */
+  grossAmount: number;
+  shareAmount: number;
+  netAmount: number;
   target: number;
   variance: number;
   achievementPercentage: number;
@@ -109,6 +113,8 @@ export interface ReportingMatrixCell {
   shareAmount?: number | null;
   netAmount?: number | null;
   hasValidationWarnings?: boolean;
+  /** True when a reporting-matrix note exists for this region/month. Additive field. */
+  hasNote?: boolean;
 }
 
 export interface ReportingMatrixRegion {
@@ -163,6 +169,21 @@ export interface ReportingMatrixDetail {
   targetAmount: number | null;
   importMetadata?: ReportingImportMetadata | null;
   validationFindings: ValidationFinding[];
+  note: ReportingMatrixNote | null;
+}
+
+export interface ReportingMatrixNote {
+  note: string;
+  updatedBy: string;
+  updatedAt: string;
+}
+
+/** Request context recorded in the audit log for note writes. */
+export interface ReportingNoteAuditContext {
+  endpoint: string;
+  method: string;
+  ipAddress?: string;
+  userAgent?: string;
 }
 
 export interface AnalyticsRankingParams {

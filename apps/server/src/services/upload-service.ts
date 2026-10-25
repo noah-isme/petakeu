@@ -2,7 +2,10 @@ import { createHash } from 'node:crypto';
 
 import { getPgPool } from '../db/postgres';
 import { uploadQueue } from '../jobs/upload-worker';
+import { enqueueAlertEvaluation } from '../jobs/alert-evaluation-queue';
 import { AppError } from '../utils/app-error';
+import { logger } from '../utils/logger';
+import { dbPeriod } from '../utils/db-period';
 import { uploadsTotal } from '../utils/metrics';
 
 import {
@@ -16,8 +19,18 @@ import { invalidateRegionCache } from './region-service';
 import { invalidateFiscalCache } from './fiscal-service';
 import { invalidateDefisitwatchCache } from './defisitwatch-service';
 import { invalidateRankfinCache } from './rankfin-service';
+import { recordMvRefresh } from './freshness-service';
+import { findLockedPeriods } from './approval-service';
+import {
+  assertRegionsInScope,
+  getUserScope,
+  isUploadVisible,
+  REGION_SCOPE_CODE,
+  scopeFilterSql,
+} from './scope-service';
 
 import type { PoolClient } from 'pg';
+import type { ApprovalStatus, ScopeActor } from '../types/approval';
 import type {
   ConfirmUploadInput,
   RegionAlias,
@@ -79,14 +92,21 @@ function rowToRecord(row: Record<string, unknown>): UploadRecord {
     rowCount: Number(row.row_count ?? 0),
     validRowCount: Number(row.valid_row_count ?? 0),
     warningCount: Number(row.warning_count ?? 0),
+    ...('approval_workflow_id' in row
+      ? {
+          approval: row.approval_workflow_id
+            ? { workflowId: String(row.approval_workflow_id), status: row.approval_status as ApprovalStatus }
+            : null,
+        }
+      : {}),
   };
 }
 
-function dbPeriod(value: string | null | undefined): string | null {
-  if (!value) return null;
-  const raw = String(value);
-  return raw.length >= 7 ? raw.slice(0, 7) : raw;
-}
+/** Uploads plus their approval workflow (one per upload, `approval_workflows.upload_id` is unique). */
+const UPLOAD_WITH_APPROVAL_SELECT = `
+  SELECT u.*, w.id::text AS approval_workflow_id, w.status AS approval_status
+    FROM uploads u
+    LEFT JOIN approval_workflows w ON w.upload_id = u.id`;
 
 function rowToStaged(row: Record<string, unknown>, findings: UploadErrorDetail[] = []): StagedUploadRow {
   const acknowledged = Array.isArray(row.acknowledged_warning_ids)
@@ -111,7 +131,7 @@ function rowToStaged(row: Record<string, unknown>, findings: UploadErrorDetail[]
     regionCode: (row.region_code as string | null) ?? null,
     regionName: (row.region_name as string | null) ?? null,
     provinceRegionId: (row.province_region_id as string | null) ?? null,
-    period: dbPeriod(row.period as string | null),
+    period: dbPeriod(row.period),
     grossAmount: row.gross_amount === null ? null : Number(row.gross_amount),
     shareAmount: row.share_amount === null ? null : Number(row.share_amount),
     netAmount: row.net_amount === null ? null : Number(row.net_amount),
@@ -175,13 +195,24 @@ export async function enqueueUpload(request: UploadRequest): Promise<UploadResul
   return { uploadId, status: 'queued', hash };
 }
 
-export async function listUploads(): Promise<UploadRecord[]> {
-  const { rows } = await getPgPool().query('SELECT * FROM uploads ORDER BY created_at DESC LIMIT 100');
+/** Uploads visible to the actor (region-scope visibility predicate; unrestricted = all). */
+export async function listUploads(actor: ScopeActor): Promise<UploadRecord[]> {
+  const scope = await getUserScope(actor);
+  const filter = scopeFilterSql(actor.id, scope, 'u', 1);
+  const where = filter.clause ? ` WHERE ${filter.clause}` : '';
+  const { rows } = await getPgPool().query(
+    `${UPLOAD_WITH_APPROVAL_SELECT}${where} ORDER BY u.created_at DESC LIMIT 100`,
+    filter.params,
+  );
   return rows.map(rowToRecord);
 }
 
-export async function getUpload(uploadId: string): Promise<UploadRecord | undefined> {
-  const { rows } = await getPgPool().query('SELECT * FROM uploads WHERE id = $1', [uploadId]);
+/** `undefined` (-> 404) when missing OR not visible to a scoped actor; existence is not revealed. */
+export async function getUpload(uploadId: string, actor: ScopeActor): Promise<UploadRecord | undefined> {
+  const scope = await getUserScope(actor);
+  const filter = scopeFilterSql(actor.id, scope, 'u', 2);
+  const where = filter.clause ? ` AND ${filter.clause}` : '';
+  const { rows } = await getPgPool().query(`${UPLOAD_WITH_APPROVAL_SELECT} WHERE u.id = $1${where}`, [uploadId, ...filter.params]);
   return rows.length ? rowToRecord(rows[0]) : undefined;
 }
 
@@ -224,12 +255,16 @@ async function findingsForRows(uploadId: string, rows: Record<string, unknown>[]
 
 export async function getUploadRows(
   uploadId: string,
-  page = 1,
-  pageSize = 50,
+  page: number,
+  pageSize: number,
+  actor: ScopeActor,
 ): Promise<{ data: StagedUploadRow[]; total: number; page: number; pageSize: number; totalPages: number }> {
-  const safePage = Math.max(1, page);
-  const safePageSize = Math.min(200, Math.max(1, pageSize));
+  const safePage = Math.max(1, Number.isFinite(page) ? page : 1);
+  const safePageSize = Math.min(200, Math.max(1, Number.isFinite(pageSize) ? pageSize : 50));
   const pool = getPgPool();
+  if (!(await isUploadVisible(pool, uploadId, actor))) {
+    throw new AppError('Unggahan tidak ditemukan', 404);
+  }
   const countResult = await pool.query('SELECT COUNT(*)::int AS total FROM staged_upload_rows WHERE upload_id = $1', [uploadId]);
   const total = Number(countResult.rows[0]?.total ?? 0);
   const result = await pool.query(
@@ -252,7 +287,7 @@ async function currentRow(client: PoolClient, uploadId: string, rowId: string, f
       LIMIT 1${forUpdate ? ' FOR UPDATE' : ''}`,
     [uploadId, rowId],
   );
-  if (result.rows.length === 0) throw new AppError('Staged upload row not found', 404);
+  if (result.rows.length === 0) throw new AppError('Baris unggahan tidak ditemukan', 404);
   return result.rows[0];
 }
 
@@ -262,7 +297,7 @@ function rowToValidationInput(row: Record<string, unknown>, patch: StagedRowPatc
   const regionRaw = patch.region === undefined ? String(row.region_raw ?? '') : String(patch.region ?? '');
   const codeBpsRaw = patch.codeBps === undefined ? String(row.code_bps_raw ?? '') : String(patch.codeBps ?? '');
   const sourceRaw = patch.source === undefined ? String(row.source_raw ?? '') : String(patch.source ?? '');
-  const periodRaw = patch.period === undefined ? dbPeriod(String(row.period ?? '')) ?? '' : String(patch.period ?? '');
+  const periodRaw = patch.period === undefined ? dbPeriod(row.period) ?? '' : String(patch.period ?? '');
   const grossRaw = patch.grossAmount === undefined ? row.gross_amount : patch.grossAmount;
   const shareRaw = patch.shareAmount === undefined ? row.share_amount : patch.shareAmount;
   const netRaw = patch.netAmount === undefined ? row.net_amount : patch.netAmount;
@@ -335,14 +370,41 @@ async function updateUploadCounters(client: PoolClient, uploadId: string): Promi
   );
 }
 
-export async function updateUploadRow(uploadId: string, rowId: string, patch: StagedRowPatch, actorId: string, expectedRevision?: number): Promise<StagedUploadRow> {
+export async function updateUploadRow(
+  uploadId: string,
+  rowId: string,
+  patch: StagedRowPatch,
+  actor: ScopeActor,
+  expectedRevision?: number,
+): Promise<StagedUploadRow> {
+  const actorId = actor.id;
   return withTransaction(async (client) => {
+    const scope = await getUserScope(actor, client);
+    // Scoped operators: the upload must be visible (404 otherwise, existence not revealed).
+    if (!scope.unrestricted && !(await isUploadVisible(client, uploadId, actor))) {
+      throw new AppError('Unggahan tidak ditemukan', 404);
+    }
     const row = await currentRow(client, uploadId, rowId, true);
     if (expectedRevision !== undefined && Number(row.revision) !== expectedRevision) {
-      throw new AppError('Staged row has changed; reload before editing', 409);
+      throw new AppError('Baris telah berubah; muat ulang sebelum mengedit', 409);
+    }
+    // A NULL current region is ignored so scoped operators can fix unresolved rows in their own upload.
+    if (!scope.unrestricted && row.region_id) {
+      await assertRegionsInScope(actor, [String(row.region_id)], client);
     }
     const input = rowToValidationInput(row, patch);
     const validated = await validateUploadRow(client, input);
+    // The patched region must resolve and be inside the scope.
+    if (!scope.unrestricted) {
+      if (!validated.regionId) {
+        throw new AppError(
+          'Wilayah pada baris ini belum dikenali; isi kode BPS atau nama wilayah dalam cakupan akses Anda.',
+          403,
+          { code: REGION_SCOPE_CODE, regionIds: [] },
+        );
+      }
+      await assertRegionsInScope(actor, [validated.regionId], client);
+    }
     const nextRevision = Number(row.revision) + 1;
     const updateResult = await client.query(
       `UPDATE staged_upload_rows SET
@@ -398,15 +460,37 @@ function errorDetailsForFindings(rows: StagedUploadRow[]): UploadErrorDetail[] {
   return rows.flatMap((row) => row.findings);
 }
 
-export async function confirmUpload(uploadId: string, actorId: string, input: ConfirmUploadInput = {}): Promise<UploadRecord> {
+/** YYYY-MM of the server-local current month. */
+function currentMonthPeriod(now: Date = new Date()): string {
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+}
+
+/** Best-effort: a Redis outage delays alerts but never fails the confirm request. */
+async function enqueueAlertsForPeriods(periods: Iterable<string>): Promise<void> {
+  const current = currentMonthPeriod();
+  for (const period of new Set(periods)) {
+    if (period > current) continue;
+    try {
+      await enqueueAlertEvaluation(period);
+    } catch (err) {
+      logger.warn({ err, period }, '[upload] Failed to enqueue alert evaluation');
+    }
+  }
+}
+
+export async function confirmUpload(uploadId: string, actor: ScopeActor, input: ConfirmUploadInput = {}): Promise<UploadRecord> {
+  const actorId = actor.id;
+  const confirmedPeriods = new Set<string>();
   const result = await withTransaction(async (client) => {
     const uploadResult = await client.query('SELECT * FROM uploads WHERE id = $1 FOR UPDATE', [uploadId]);
-    if (uploadResult.rows.length === 0) throw new AppError('Upload not found', 404);
+    if (uploadResult.rows.length === 0) throw new AppError('Unggahan tidak ditemukan', 404);
+    // Region scope BEFORE any status branch: a scoped operator learns nothing about out-of-scope uploads.
+    if (!(await isUploadVisible(client, uploadId, actor))) throw new AppError('Unggahan tidak ditemukan', 404);
     const upload = uploadResult.rows[0] as Record<string, unknown>;
     if (upload.status === 'persisted') return rowToRecord(upload);
-    if (upload.status === 'cancelled') throw new AppError('Upload has been cancelled', 409);
+    if (upload.status === 'cancelled') throw new AppError('Unggahan telah dibatalkan', 409);
     if (!['awaiting_confirmation', 'parsed'].includes(String(upload.status))) {
-      throw new AppError('Upload is not ready for confirmation', 409);
+      throw new AppError('Unggahan belum siap dikonfirmasi', 409);
     }
 
     const rowsResult = await client.query(
@@ -414,6 +498,28 @@ export async function confirmUpload(uploadId: string, actorId: string, input: Co
       [uploadId],
     );
     const rows = rowsResult.rows.map((row) => rowToStaged(row));
+    // Every staged region must be in the actor's scope (no-op when unrestricted;
+    // zero resolvable staged rows for a scoped operator -> 403).
+    const scope = await getUserScope(actor, client);
+    if (!scope.unrestricted) {
+      await assertRegionsInScope(
+        actor,
+        rows.map((row) => row.regionId).filter((regionId): regionId is string => typeof regionId === 'string'),
+        client,
+      );
+    }
+    // Period-lock pre-check: answer 409 before any payment INSERT reaches the lock trigger.
+    const lockedPeriods = await findLockedPeriods(
+      rows.map((row) => row.period).filter((period): period is string => typeof period === 'string'),
+      client,
+    );
+    if (lockedPeriods.length > 0) {
+      throw new AppError(
+        `Periode ${lockedPeriods.join(', ')} telah dikunci oleh admin; unggahan tidak dapat dikonfirmasi.`,
+        409,
+        { lockedPeriods },
+      );
+    }
     const findingResult = await client.query(
       `SELECT f.id::text, f.staged_row_id::text, s.row_number, f.severity, f.code,
               f.column_name, f.message, f.details
@@ -440,7 +546,7 @@ export async function confirmUpload(uploadId: string, actorId: string, input: Co
     const rowsWithFindings = rows.map((row) => ({ ...row, findings: findingsByRow.get(row.id) ?? [] }));
     const errors = errorDetailsForFindings(rowsWithFindings);
     if (errors.some((finding) => finding.severity === 'error')) {
-      throw new AppError('Upload contains blocking validation errors', 409, { findings: errors });
+      throw new AppError('Unggahan berisi kesalahan validasi yang harus diperbaiki', 409, { findings: errors });
     }
     const warnings = errors.filter((finding) => finding.severity === 'warning');
     const acknowledged = new Set([
@@ -453,7 +559,7 @@ export async function confirmUpload(uploadId: string, actorId: string, input: Co
     const acknowledgeAll = input.acknowledgeWarnings === true || input.overwriteConfirmed === true;
     const unacknowledged = warnings.filter((finding) => !acknowledgeAll && (!finding.id || !acknowledged.has(finding.id)));
     if (unacknowledged.length > 0) {
-      throw new AppError('Warnings must be acknowledged before confirmation', 409, { findings: unacknowledged });
+      throw new AppError('Semua peringatan harus disetujui sebelum konfirmasi', 409, { findings: unacknowledged });
     }
 
     await client.query(`UPDATE uploads SET status = 'committing', updated_at = NOW() WHERE id = $1`, [uploadId]);
@@ -482,6 +588,7 @@ export async function confirmUpload(uploadId: string, actorId: string, input: Co
            updated_at = NOW()`,
         [row.regionId, row.period, row.grossAmount, row.sourceRaw, JSON.stringify(meta), row.shareAmount, row.netAmount, row.targetAmount, uploadId],
       );
+      confirmedPeriods.add(row.period.slice(0, 7));
       if (row.targetAmount !== null) {
         await client.query(
           `INSERT INTO revenue_targets(region_id, period, target, created_by, updated_by)
@@ -503,6 +610,8 @@ export async function confirmUpload(uploadId: string, actorId: string, input: Co
   if (result.status === 'persisted') {
     try {
       await getPgPool().query('SELECT refresh_mv_payments_with_cut()');
+      // Stamp only after a refresh that did not throw; never throws itself.
+      await recordMvRefresh();
     } catch (_error) {
       // A later refresh cron can recover a transient MV failure.
     }
@@ -514,15 +623,28 @@ export async function confirmUpload(uploadId: string, actorId: string, input: Co
       invalidateRankfinCache(),
     ]);
     uploadsTotal.inc({ status: 'persisted' });
+    // After the MV refresh AND the watchlist cache invalidation, so the evaluator reads fresh data.
+    await enqueueAlertsForPeriods(confirmedPeriods);
   }
   return result;
 }
 
-export async function cancelUpload(uploadId: string, actorId: string): Promise<UploadRecord> {
+export async function cancelUpload(uploadId: string, actor: ScopeActor): Promise<UploadRecord> {
+  const actorId = actor.id;
   return withTransaction(async (client) => {
     const result = await client.query('SELECT * FROM uploads WHERE id = $1 FOR UPDATE', [uploadId]);
-    if (result.rows.length === 0) throw new AppError('Upload not found', 404);
-    if (result.rows[0].status === 'persisted') throw new AppError('Persisted upload cannot be cancelled', 409);
+    if (result.rows.length === 0) throw new AppError('Unggahan tidak ditemukan', 404);
+    // Only an admin or the upload's creator may cancel, whatever the operator's region scope.
+    // Checked before any status branch so a denied caller learns nothing from the early returns.
+    const scope = await getUserScope(actor, client);
+    if (!scope.unrestricted && !(await isUploadVisible(client, uploadId, actor))) {
+      // Out of the scoped operator's regions: the upload is not revealed.
+      throw new AppError('Unggahan tidak ditemukan', 404);
+    }
+    if (actor.role !== 'admin' && result.rows[0].created_by !== actor.id) {
+      throw new AppError('Hanya pengunggah atau admin yang dapat membatalkan unggahan ini', 403, { code: REGION_SCOPE_CODE });
+    }
+    if (result.rows[0].status === 'persisted') throw new AppError('Unggahan yang sudah tersimpan tidak dapat dibatalkan', 409);
     if (result.rows[0].status === 'cancelled') return rowToRecord(result.rows[0]);
     const updated = await client.query(
       `UPDATE uploads SET status = 'cancelled', cancelled_by = $2, cancelled_at = NOW(), updated_at = NOW()
@@ -586,7 +708,7 @@ async function regionAliasContext(regionIdOrCode: string): Promise<{ regionId: s
     'SELECT id::text, level, parent_id::text FROM regions WHERE id::text = $1 OR code_bps = $1 LIMIT 1',
     [regionIdOrCode],
   );
-  if (result.rows.length === 0) throw new AppError('Region not found', 404);
+  if (result.rows.length === 0) throw new AppError('Wilayah tidak ditemukan', 404);
   return {
     regionId: String(result.rows[0].id),
     level: Number(result.rows[0].level),
@@ -594,12 +716,14 @@ async function regionAliasContext(regionIdOrCode: string): Promise<{ regionId: s
   };
 }
 
-export async function createRegionAlias(input: RegionAliasInput, actorId: string): Promise<RegionAlias> {
+export async function createRegionAlias(input: RegionAliasInput, actor: ScopeActor): Promise<RegionAlias> {
+  const actorId = actor.id;
   const alias = input.alias.trim();
-  if (!alias || alias.length > 200) throw new AppError('Alias must contain 1-200 characters', 400);
+  if (!alias || alias.length > 200) throw new AppError('Alias harus berisi 1-200 karakter', 400);
   const normalized = normalizeAlias(alias);
-  if (!normalized) throw new AppError('Alias must contain letters or numbers', 400);
+  if (!normalized) throw new AppError('Alias harus berisi huruf atau angka', 400);
   const context = await regionAliasContext(input.regionId);
+  await assertRegionsInScope(actor, [context.regionId]);
   try {
     const result = await getPgPool().query(
       `INSERT INTO region_aliases(alias, normalized_alias, region_id, level, parent_id, created_by, updated_by)
@@ -609,16 +733,23 @@ export async function createRegionAlias(input: RegionAliasInput, actorId: string
     );
     return aliasRow(result.rows[0]);
   } catch (error) {
-    if (String(error).includes('region_aliases_scope_idx')) throw new AppError('Alias already exists in this scope', 409);
+    if (String(error).includes('region_aliases_scope_idx')) throw new AppError('Alias sudah ada dalam cakupan ini', 409);
     throw error;
   }
 }
 
-export async function updateRegionAlias(aliasId: string, input: Partial<RegionAliasInput> & { active?: boolean }, actorId: string): Promise<RegionAlias> {
+export async function updateRegionAlias(
+  aliasId: string,
+  input: Partial<RegionAliasInput> & { active?: boolean },
+  actor: ScopeActor,
+): Promise<RegionAlias> {
+  const actorId = actor.id;
   const existing = await getPgPool().query('SELECT * FROM region_aliases WHERE id = $1', [aliasId]);
-  if (existing.rows.length === 0) throw new AppError('Region alias not found', 404);
+  if (existing.rows.length === 0) throw new AppError('Alias wilayah tidak ditemukan', 404);
   const regionContext = await regionAliasContext(input.regionId ?? String(existing.rows[0].region_id));
   const regionId = regionContext.regionId;
+  // Admin-only route today (admin is unrestricted); checked anyway so a role change cannot open a hole.
+  await assertRegionsInScope(actor, [String(existing.rows[0].region_id), regionId]);
   const alias = input.alias === undefined ? String(existing.rows[0].alias) : input.alias.trim();
   const normalized = normalizeAlias(alias);
   const result = await getPgPool().query(
@@ -630,8 +761,8 @@ export async function updateRegionAlias(aliasId: string, input: Partial<RegionAl
   return aliasRow(result.rows[0]);
 }
 
-export async function deactivateRegionAlias(aliasId: string, actorId: string): Promise<RegionAlias> {
-  return updateRegionAlias(aliasId, { active: false }, actorId);
+export async function deactivateRegionAlias(aliasId: string, actor: ScopeActor): Promise<RegionAlias> {
+  return updateRegionAlias(aliasId, { active: false }, actor);
 }
 
 export const uploadService = {

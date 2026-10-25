@@ -1,185 +1,316 @@
 import * as nodemailer from 'nodemailer';
 
+import { loadAlertConfig } from '../config/env';
 import { getPgPool } from '../db/postgres';
 import { logger } from '../utils/logger';
 import { alertsSent } from '../utils/metrics';
 
-export interface AlertPayload {
+import { defisitwatchService } from './defisitwatch-service';
+
+/**
+ * IRF alerts. The single source of truth for the IRF score and its red/orange
+ * bands is `defisitwatch-service.getWatchlist` (red >= 50, orange >= 25).
+ *
+ * Insertion is idempotent per (region, period, category) via the unique key on
+ * `fiscal_alert_events`; delivery is decoupled from insertion through the
+ * `channels` column, so a failed or unconfigured send stays pending and is
+ * retried on the next run, never lost and never sent twice.
+ */
+
+export type AlertCategory = 'red' | 'orange';
+export type AlertSkipReason = 'disabled' | 'coverage';
+
+export interface AlertEvaluationResult {
+  /** Candidate (red/orange, reporting) regions considered this run. */
+  evaluated: number;
+  /** New `fiscal_alert_events` rows inserted this run. */
+  created: number;
+  /** Rows for this period still waiting for email delivery after the run. */
+  pending: number;
+  /** Whether a digest email was delivered this run. */
+  sent: boolean;
+  skipped?: AlertSkipReason;
+  reported?: number;
+  expected?: number;
+}
+
+interface PendingAlertRow {
+  id: string;
   regionId: string;
   regionName: string;
+  category: AlertCategory;
   irf: number;
-  category: 'red' | 'orange' | 'green';
   reasons: string[];
-  message: string;
-  threshold: number;
-  level: 'merah' | 'oranye' | 'hijau';
-  action: string;
 }
 
-export interface NotificationConfig {
-  email: {
-    from: string;
-    to: string;
-    subject: string;
-    template: string;
-  };
-  whatsapp: {
-    enabled: boolean;
-    apiKey?: string;
-    phoneNumber?: string;
-  };
+const PERIOD_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+const CATEGORY_LABELS: Record<AlertCategory, string> = { red: 'Merah', orange: 'Oranye' };
+
+function hasValue(value: string | undefined): boolean {
+  return typeof value === 'string' && value.trim() !== '';
 }
 
-export async function evaluateIrfAndSendAlerts(period: string): Promise<void> {
-  // Get current watchlist with advanced rules
-  const watchlist = await getWatchlistWithAdvancedRules(period);
+/** Email is sent only when the SMTP host, credentials AND a recipient are all set (no default recipient). */
+export function isEmailConfigured(env: NodeJS.ProcessEnv = process.env): boolean {
+  return hasValue(env.SMTP_HOST) && hasValue(env.SMTP_USER) && hasValue(env.SMTP_PASS) && hasValue(env.EMAIL_TO);
+}
 
-  for (const item of watchlist) {
+function isWhatsAppEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.WHATSAPP_ENABLED === 'true' && hasValue(env.WHATSAPP_API_KEY);
+}
+
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (character) => {
+    const entities: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+    return entities[character];
+  });
+}
+
+function parseReasons(value: unknown): string[] {
+  if (Array.isArray(value)) return value.map(String);
+  if (typeof value === 'string') {
     try {
-      if (item.category === 'red') {
-        // Send high-priority alert
-        await sendAlert({
-          regionId: item.regionId,
-          regionName: item.regionName,
-          irf: item.irf,
-          category: 'red',
-          reasons: item.reasons,
-          message: `IRF ${item.irf} - Daerah ${item.regionName} berisiko defisit tinggi!`,
-          threshold: 50,
-          level: 'merah',
-          action: 'Intervensi segera'
-        }, 'email');
-      } else if (item.category === 'orange') {
-        await sendAlert({
-          regionId: item.regionId,
-          regionName: item.regionName,
-          irf: item.irf,
-          category: 'orange',
-          reasons: item.reasons,
-          message: `IRF ${item.irf} - Daerah ${item.regionName} perlu perhatian.`,
-          threshold: 25,
-          level: 'oranye',
-          action: 'Monitoring mingguan'
-        }, 'email');
-      }
-    } catch (err) {
-      logger.error({ err, regionId: item.regionId, regionName: item.regionName }, 'Failed to send alert, continuing to next region');
+      const parsed: unknown = JSON.parse(value);
+      return Array.isArray(parsed) ? parsed.map(String) : [];
+    } catch {
+      return [];
     }
   }
+  return [];
 }
 
-async function getWatchlistWithAdvancedRules(period: string) {
-  const pool = getPgPool();
-  const currentSql = `
-    SELECT r.id::text AS region_id, r.name AS region_name,
-           COALESCE(m.amount, 0) AS amount,
-           COALESCE(m.cut_amount, 0) AS cut_amount
-    FROM regions r
-    LEFT JOIN mv_payments_with_cut m ON m.region_id = r.id AND m.period = ($1 || '-01')::date
-    WHERE r.level = 2
+function toPendingRow(row: Record<string, unknown>): PendingAlertRow {
+  return {
+    id: String(row.id),
+    regionId: String(row.region_id),
+    regionName: String(row.region_name ?? row.region_id),
+    category: row.category === 'red' ? 'red' : 'orange',
+    irf: Number(row.irf),
+    reasons: parseReasons(row.reasons),
+  };
+}
+
+async function loadPending(period: string, channel: 'email' | 'whatsapp'): Promise<PendingAlertRow[]> {
+  const { rows } = await getPgPool().query(
+    `SELECT e.id::text AS id, e.region_id::text AS region_id, r.name AS region_name,
+            e.category, e.irf, e.reasons
+       FROM fiscal_alert_events e
+       JOIN regions r ON r.id = e.region_id
+      WHERE e.period = ($1 || '-01')::date
+        AND NOT ($2 = ANY(e.channels))
+      ORDER BY (e.category = 'red') DESC, e.irf DESC, r.name`,
+    [period, channel],
+  );
+  return rows.map((row: Record<string, unknown>) => toPendingRow(row));
+}
+
+async function markDelivered(ids: string[], channel: 'email' | 'whatsapp'): Promise<void> {
+  if (ids.length === 0) return;
+  // The NOT ANY guard keeps `channels` free of duplicates if two runs overlap.
+  await getPgPool().query(
+    `UPDATE fiscal_alert_events
+        SET channels = array_append(channels, $2)
+      WHERE id = ANY($1::uuid[])
+        AND NOT ($2 = ANY(channels))`,
+    [ids, channel],
+  );
+}
+
+export function buildDigestEmail(
+  period: string,
+  rows: PendingAlertRow[],
+  linkTemplate: string,
+): { subject: string; html: string } {
+  const nRed = rows.filter((row) => row.category === 'red').length;
+  const nOrange = rows.filter((row) => row.category === 'orange').length;
+  const subject = `Petakeu - Ringkasan Risiko Fiskal ${period}: ${nRed} Merah, ${nOrange} Oranye`;
+  const bodyRows = rows
+    .map((row) => {
+      const link = linkTemplate.replace(/\{regionId\}/g, encodeURIComponent(row.regionId));
+      return `<tr>
+          <td><a href="${escapeHtml(link)}">${escapeHtml(row.regionName)}</a></td>
+          <td style="text-align:right">${escapeHtml(row.irf.toFixed(0))}</td>
+          <td>${CATEGORY_LABELS[row.category]}</td>
+          <td>${escapeHtml(row.reasons.join(', ') || '—')}</td>
+        </tr>`;
+    })
+    .join('\n');
+  const html = `
+    <h2>Ringkasan Risiko Fiskal DefisitWatch — ${escapeHtml(period)}</h2>
+    <p>${nRed} daerah berstatus Merah dan ${nOrange} daerah berstatus Oranye pada periode ini.</p>
+    <table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse">
+      <thead><tr><th>Daerah</th><th>IRF</th><th>Kategori</th><th>Alasan</th></tr></thead>
+      <tbody>
+        ${bodyRows}
+      </tbody>
+    </table>
   `;
-  const { rows } = await pool.query(currentSql, [period]);
-
-  return rows.map(row => {
-    const irf = computeAdvancedIrf(row.amount, row.cut_amount);
-    const category = getCategory(irf);
-    const reasons = computeReasons(irf, row.amount, row.cut_amount);
-    return { ...row, irf, category, reasons };
-  }).filter(item => item.irf >= 25); // only orange and red
+  return { subject, html };
 }
 
-function computeAdvancedIrf(amount: number, cutAmount: number): number {
-  let irf = 0;
-  // Advanced rules from new-feature.md
-  if (amount === 0) irf += 60;
-  else if (amount < cutAmount * 0.5) irf += 40;
-  else if (amount < cutAmount * 0.8) irf += 20;
-  if (irf > 100) irf = 100;
-  return irf;
-}
-
-function getCategory(irf: number): 'red' | 'orange' | 'green' {
-  if (irf >= 75) return 'red';
-  if (irf >= 50) return 'orange';
-  return 'green';
-}
-
-function computeReasons(irf: number, amount: number, cutAmount: number): string[] {
-  const reasons: string[] = [];
-  if (amount === 0) reasons.push('Tidak ada setoran');
-  if (amount < cutAmount * 0.5) reasons.push('Setoran turun >50%');
-  if (irf >= 75) reasons.push('IRF tinggi - intervensi diperlukan');
-  return reasons;
-}
-
-export async function sendAlert(payload: AlertPayload, channel: 'email' | 'whatsapp' = 'email'): Promise<void> {
-  const config = loadNotificationConfig();
-
-  if (channel === 'email') {
-    await sendEmailAlert(payload, config.email);
-  } else if (channel === 'whatsapp') {
-    if (config.whatsapp.enabled && config.whatsapp.apiKey) {
-      await sendWhatsAppAlert(payload, config.whatsapp);
-    }
-  }
-}
-
-async function sendEmailAlert(payload: AlertPayload, config: NotificationConfig['email']): Promise<void> {
-  const transporter = nodemailer.createTransport({
-    host: process.env.SMTP_HOST || 'smtp.gmail.com',
-    port: Number(process.env.SMTP_PORT || 465),
-    secure: true,
+function createTransporter(env: NodeJS.ProcessEnv = process.env) {
+  const port = Number(env.SMTP_PORT || 587);
+  const secure = env.SMTP_SECURE ? env.SMTP_SECURE === 'true' : port === 465;
+  return nodemailer.createTransport({
+    host: env.SMTP_HOST,
+    port,
+    secure,
     connectionTimeout: 30_000,
     greetingTimeout: 15_000,
     socketTimeout: 60_000,
-    auth: {
-      user: process.env.SMTP_USER,
-      pass: process.env.SMTP_PASS
-    }
+    auth: { user: env.SMTP_USER, pass: env.SMTP_PASS },
   });
+}
 
+/** Sends ONE digest for every still-pending row; marks rows only after `sendMail` resolves. */
+async function deliverEmailDigest(period: string, pending: PendingAlertRow[]): Promise<boolean> {
+  const transporter = createTransporter();
   try {
+    const { subject, html } = buildDigestEmail(
+      period,
+      pending,
+      process.env.EMAIL_TEMPLATE || 'https://defisitwatch.jatim.go.id/detail/{regionId}',
+    );
     await transporter.sendMail({
-      from: config.from,
-      to: config.to,
-      subject: `${config.subject} - ${payload.regionName}`,
-      html: `
-        <h2>ALERT DEFISITWATCH</h2>
-        <p>Daerah: <strong>${payload.regionName}</strong></p>
-        <p>IRF: <strong>${payload.irf}</strong> (${payload.level.toUpperCase()})</p>
-        <p>Alasan: ${payload.reasons.join(', ')}</p>
-        <p>Aksi: ${payload.action}</p>
-        <p>Link: ${config.template}</p>
-      `
+      from: process.env.EMAIL_FROM || 'noreply@petakeu.jatim.go.id',
+      to: process.env.EMAIL_TO,
+      subject,
+      html,
     });
-
-    alertsSent.inc({ channel: 'email', level: payload.level });
+  } catch (err) {
+    // Rows stay pending; the next run retries them in one digest.
+    logger.error({ err, period, pending: pending.length }, '[alerts] Digest email failed; alerts stay pending');
+    return false;
   } finally {
     transporter.close();
   }
+
+  const nRed = pending.filter((row) => row.category === 'red').length;
+  const nOrange = pending.length - nRed;
+  if (nRed > 0) alertsSent.inc({ channel: 'email', level: 'merah' }, nRed);
+  if (nOrange > 0) alertsSent.inc({ channel: 'email', level: 'oranye' }, nOrange);
+  try {
+    await markDelivered(
+      pending.map((row) => row.id),
+      'email',
+    );
+  } catch (err) {
+    // The mail went out; if marking fails the rows would be re-sent next run, so say so loudly.
+    logger.error({ err, period, ids: pending.map((row) => row.id) }, '[alerts] Digest sent but rows could not be marked as emailed');
+  }
+  return true;
 }
 
-async function sendWhatsAppAlert(payload: AlertPayload, config: NotificationConfig['whatsapp']): Promise<void> {
-  // WhatsApp Business API implementation
-  // This is a placeholder - actual implementation would use WhatsApp Business API
-  logger.info({ payload, config }, 'WhatsApp alert would be sent');
-  alertsSent.inc({ channel: 'whatsapp', level: payload.level });
+/** WhatsApp is still a logging placeholder; same pending/mark pattern, once per run. */
+async function deliverWhatsAppPlaceholder(period: string): Promise<void> {
+  try {
+    const pending = await loadPending(period, 'whatsapp');
+    if (pending.length === 0) return;
+    logger.info(
+      { period, regions: pending.length, phoneNumberConfigured: hasValue(process.env.WHATSAPP_PHONE_NUMBER) },
+      '[alerts] WhatsApp digest would be sent (placeholder)',
+    );
+    await markDelivered(
+      pending.map((row) => row.id),
+      'whatsapp',
+    );
+    alertsSent.inc({ channel: 'whatsapp', level: 'digest' });
+  } catch (err) {
+    logger.error({ err, period }, '[alerts] WhatsApp placeholder failed; alerts stay pending');
+  }
 }
 
-function loadNotificationConfig(): NotificationConfig {
+async function loadCoverage(period: string): Promise<{ reportedIds: Set<string>; expected: number }> {
+  const pool = getPgPool();
+  const reportedResult = await pool.query(
+    `SELECT DISTINCT m.region_id::text AS region_id
+       FROM mv_payments_with_cut m
+       JOIN regions r ON r.id = m.region_id
+      WHERE m.period = ($1 || '-01')::date
+        AND m.amount IS NOT NULL
+        AND r.level = 2`,
+    [period],
+  );
+  const expectedResult = await pool.query('SELECT COUNT(*)::int AS expected FROM regions WHERE level = 2');
   return {
-    email: {
-      from: process.env.EMAIL_FROM || 'noreply@petakeu.jatim.go.id',
-      to: process.env.EMAIL_TO || 'admin@petakeu.jatim.go.id',
-      subject: 'Petakeu - Alert Risiko Fiskal',
-      template: process.env.EMAIL_TEMPLATE || 'https://defisitwatch.jatim.go.id/detail/{regionId}'
-    },
-    whatsapp: {
-      enabled: process.env.WHATSAPP_ENABLED === 'true',
-      apiKey: process.env.WHATSAPP_API_KEY,
-      phoneNumber: process.env.WHATSAPP_PHONE_NUMBER
-    }
+    reportedIds: new Set(reportedResult.rows.map((row: Record<string, unknown>) => String(row.region_id))),
+    expected: Number(expectedResult.rows[0]?.expected ?? 0),
   };
 }
 
-export const alertService = { evaluateIrfAndSendAlerts, sendAlert };
+export async function evaluateIrfAndSendAlerts(period: string): Promise<AlertEvaluationResult> {
+  const config = loadAlertConfig();
+  if (!config.enabled) {
+    return { evaluated: 0, created: 0, pending: 0, sent: false, skipped: 'disabled' };
+  }
+  if (!PERIOD_PATTERN.test(period)) {
+    throw new Error(`Invalid alert period: ${period}`);
+  }
+
+  // 1. Coverage guard over regencies only: missing data is NULL, not zero.
+  const { reportedIds, expected } = await loadCoverage(period);
+  const reported = reportedIds.size;
+  if (expected === 0 || reported / expected < config.minCoverage) {
+    logger.warn(
+      { period, reported, expected, minCoverage: config.minCoverage },
+      '[alerts] Reporting coverage below threshold; alert evaluation skipped',
+    );
+    return { evaluated: 0, created: 0, pending: 0, sent: false, skipped: 'coverage', reported, expected };
+  }
+
+  // 2. One IRF definition: DefisitWatch's watchlist, limited to regions that reported.
+  const watchlist = await defisitwatchService.getWatchlist(period);
+  const candidates = watchlist.filter(
+    (item): item is typeof item & { category: AlertCategory } =>
+      item.category !== 'green' && reportedIds.has(item.regionId),
+  );
+
+  // 3. Idempotent insert: the unique (region, period, category) key drops repeats.
+  let created = 0;
+  if (candidates.length > 0) {
+    const inserted = await getPgPool().query(
+      `INSERT INTO fiscal_alert_events(region_id, period, category, irf, reasons)
+       SELECT c.region_id::uuid, ($1 || '-01')::date, c.category, c.irf, c.reasons
+         FROM unnest($2::text[], $3::text[], $4::numeric[], $5::jsonb[]) AS c(region_id, category, irf, reasons)
+       ON CONFLICT (region_id, period, category) DO NOTHING
+       RETURNING id::text AS id`,
+      [
+        period,
+        candidates.map((item) => item.regionId),
+        candidates.map((item) => item.category),
+        candidates.map((item) => item.irf),
+        candidates.map((item) => JSON.stringify([item.topReason])),
+      ],
+    );
+    created = inserted.rows.length;
+  }
+
+  // 4. Deliver everything still pending for this period (new rows + earlier failed sends).
+  const pending = await loadPending(period, 'email');
+  let sent = false;
+  if (pending.length > 0) {
+    if (isEmailConfigured()) {
+      sent = await deliverEmailDigest(period, pending);
+    } else {
+      logger.info(
+        { period, pending: pending.length },
+        '[alerts] Email not configured (SMTP_HOST/SMTP_USER/SMTP_PASS/EMAIL_TO); alerts stay pending',
+      );
+    }
+  }
+  if (isWhatsAppEnabled()) {
+    await deliverWhatsAppPlaceholder(period);
+  }
+
+  return {
+    evaluated: candidates.length,
+    created,
+    pending: sent ? 0 : pending.length,
+    sent,
+    reported,
+    expected,
+  };
+}
+
+export const alertService = { evaluateIrfAndSendAlerts, isEmailConfigured };

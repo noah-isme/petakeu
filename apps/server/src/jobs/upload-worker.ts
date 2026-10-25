@@ -7,6 +7,8 @@ import { invalidateRegionCache } from '../services/region-service';
 import { invalidateFiscalCache } from '../services/fiscal-service';
 import { invalidateDefisitwatchCache } from '../services/defisitwatch-service';
 import { invalidateRankfinCache } from '../services/rankfin-service';
+import { findLockedPeriods } from '../services/approval-service';
+import { getUserScopeById, isWithinScope } from '../services/scope-service';
 import {
   parseSheetRows,
   validateUploadRow,
@@ -14,6 +16,7 @@ import {
   type ValidatedUploadRow,
 } from '../services/upload-validation';
 import { logger } from '../utils/logger';
+import { lockedPeriodFromDbError } from '../utils/error-handler';
 import {
   workerJobsTotal,
   workerJobDuration,
@@ -21,7 +24,93 @@ import {
   uploadParseErrorsTotal,
 } from '../utils/metrics';
 
+import type { PoolClient } from 'pg';
+
 const QUEUE_NAME = 'upload-processing';
+
+/** Finding codes that fail the WHOLE direct-persist upload (no partial writes). */
+export const REGION_OUT_OF_SCOPE = 'REGION_OUT_OF_SCOPE';
+export const LOCKED_PERIOD = 'locked_period';
+const REGION_OUT_OF_SCOPE_MESSAGE = 'Wilayah di luar cakupan akses pengunggah';
+
+/** Direct-persist findings live in `uploads.errors` (there are no staged rows on this path). */
+interface DirectPersistError {
+  row: number;
+  column: string;
+  message: string;
+  code?: string;
+}
+
+interface DirectPersistPayment {
+  rowNumber: number;
+  regionId: string;
+  period: string;
+  amount: number;
+  shareAmount: number;
+  netAmount: number;
+  source: string;
+  meta: Record<string, unknown>;
+}
+
+function lockedPeriodMessage(period: string): string {
+  return `Periode ${period} telah dikunci oleh admin`;
+}
+
+async function withWorkerTransaction<T>(
+  pool: ReturnType<typeof getPgPool>,
+  operation: (client: PoolClient) => Promise<T>,
+): Promise<T> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await operation(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (error) {
+    try {
+      await client.query('ROLLBACK');
+    } catch {
+      // Keep the original error.
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+/**
+ * Upload-level blocking findings for the direct-persist path, resolved BEFORE
+ * any write: (1) rows outside the uploader's region scope (DB rows only; the
+ * worker has no request/claim), (2) rows in a locked fiscal period.
+ */
+async function directPersistBlockingFindings(
+  pool: ReturnType<typeof getPgPool>,
+  uploadId: string,
+  payments: DirectPersistPayment[],
+): Promise<DirectPersistError[]> {
+  const findings: DirectPersistError[] = [];
+  const uploadResult = await pool.query<{ created_by: string | null }>(
+    'SELECT created_by FROM uploads WHERE id = $1',
+    [uploadId],
+  );
+  const scope = await getUserScopeById(uploadResult.rows[0]?.created_by ?? null);
+  if (!scope.unrestricted) {
+    for (const payment of payments) {
+      if (!isWithinScope(scope, [payment.regionId])) {
+        findings.push({ row: payment.rowNumber, column: 'kode_bps', code: REGION_OUT_OF_SCOPE, message: REGION_OUT_OF_SCOPE_MESSAGE });
+      }
+    }
+  }
+  const locked = new Set(await findLockedPeriods(payments.map((payment) => payment.period)));
+  if (locked.size > 0) {
+    for (const payment of payments) {
+      if (locked.has(payment.period)) {
+        findings.push({ row: payment.rowNumber, column: 'periode', code: LOCKED_PERIOD, message: lockedPeriodMessage(payment.period) });
+      }
+    }
+  }
+  return findings;
+}
 
 let _queue: Queue | undefined;
 export function getUploadQueue(): Queue {
@@ -292,20 +381,12 @@ export async function processUpload(job: Job): Promise<void> {
       throw new UploadParseError(`Header tidak valid. Kolom wajib: ${missing.join(', ')}`);
     }
 
-    const errors: Array<{ row: number; column: string; message: string }> = [];
+    const errors: DirectPersistError[] = [];
     let validRows = 0;
     let totalAmount = 0;
     let minPeriod: string | undefined;
     let maxPeriod: string | undefined;
-    const validPayments: Array<{
-      regionId: string;
-      period: string;
-      amount: number;
-      shareAmount: number;
-      netAmount: number;
-      source: string;
-      meta: Record<string, unknown>;
-    }> = [];
+    const validPayments: DirectPersistPayment[] = [];
 
     for (let i = 0; i < dataRows.length; i++) {
       const row = dataRows[i];
@@ -352,6 +433,7 @@ export async function processUpload(job: Job): Promise<void> {
       const meta = isFuture ? { forecast: false } : {};
 
       validPayments.push({
+        rowNumber: rowNum,
         regionId: regionRes.rows[0].id,
         period,
         amount: nominal,
@@ -373,33 +455,76 @@ export async function processUpload(job: Job): Promise<void> {
       uploadParseErrorsTotal?.inc(errors.length);
     }
 
+    // Whole-upload failure (scope / locked period): mark `failed` with the
+    // findings and return WITHOUT throwing so BullMQ does not retry. Ordinary
+    // row-validation errors keep the partial-persist behaviour below.
+    const failWholeUpload = async (blocking: DirectPersistError[]): Promise<void> => {
+      const failedErrors = [...errors, ...blocking];
+      const failedSummary = {
+        totalRows: dataRows.length,
+        validRows: 0,
+        totalAmount: 0,
+        periodRange: { from: minPeriod, to: maxPeriod },
+      };
+      await pool.query(
+        `UPDATE uploads
+         SET status = 'failed', summary = $2, errors = $3, error_count = $4, updated_at = NOW()
+         WHERE id = $1`,
+        [uploadId, JSON.stringify(failedSummary), JSON.stringify(failedErrors), failedErrors.length]
+      );
+      workerStatus = 'failed';
+      uploadsTotal.inc({ status: 'failed' });
+      workerJobsTotal.inc({ worker: 'upload', status: 'failed' });
+    };
+
     // Bulk upsert payments
     if (validPayments.length > 0) {
-      for (const payment of validPayments) {
-        await pool.query(
-          `INSERT INTO payments(
-             id, region_id, period, amount, source, meta,
-             gross_amount, share_amount, net_amount, upload_id
-           ) VALUES(gen_random_uuid(), $1, ($2 || '-01')::date, $3, $4, $5::jsonb, $3, $6, $7, $8)
-           ON CONFLICT (region_id, period, source) DO UPDATE SET
-             amount = EXCLUDED.amount,
-             gross_amount = EXCLUDED.gross_amount,
-             share_amount = EXCLUDED.share_amount,
-             net_amount = EXCLUDED.net_amount,
-             upload_id = EXCLUDED.upload_id,
-             meta = EXCLUDED.meta,
-             updated_at = NOW()`,
-          [
-            payment.regionId,
-            payment.period,
-            payment.amount,
-            payment.source,
-            JSON.stringify(payment.meta),
-            payment.shareAmount,
-            payment.netAmount,
-            uploadId,
-          ]
+      const blocking = await directPersistBlockingFindings(pool, uploadId, validPayments);
+      if (blocking.length > 0) {
+        await failWholeUpload(blocking);
+        return;
+      }
+
+      // All inserts in ONE transaction: a lock trigger firing mid-way rolls everything back.
+      try {
+        await withWorkerTransaction(pool, async (client) => {
+          for (const payment of validPayments) {
+            await client.query(
+              `INSERT INTO payments(
+                 id, region_id, period, amount, source, meta,
+                 gross_amount, share_amount, net_amount, upload_id
+               ) VALUES(gen_random_uuid(), $1, ($2 || '-01')::date, $3, $4, $5::jsonb, $3, $6, $7, $8)
+               ON CONFLICT (region_id, period, source) DO UPDATE SET
+                 amount = EXCLUDED.amount,
+                 gross_amount = EXCLUDED.gross_amount,
+                 share_amount = EXCLUDED.share_amount,
+                 net_amount = EXCLUDED.net_amount,
+                 upload_id = EXCLUDED.upload_id,
+                 meta = EXCLUDED.meta,
+                 updated_at = NOW()`,
+              [
+                payment.regionId,
+                payment.period,
+                payment.amount,
+                payment.source,
+                JSON.stringify(payment.meta),
+                payment.shareAmount,
+                payment.netAmount,
+                uploadId,
+              ]
+            );
+          }
+        });
+      } catch (persistError) {
+        // A lock that landed after the pre-check: same `failed` outcome, no retry.
+        const lockedPeriod = lockedPeriodFromDbError(persistError);
+        if (!lockedPeriod) throw persistError;
+        await failWholeUpload(
+          validPayments
+            .filter((payment) => payment.period === lockedPeriod)
+            .map((payment) => ({ row: payment.rowNumber, column: 'periode', code: LOCKED_PERIOD, message: lockedPeriodMessage(lockedPeriod) }))
         );
+        return;
       }
       // Refresh materialized view
       try {

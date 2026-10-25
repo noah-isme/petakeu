@@ -107,7 +107,7 @@ export async function getRegionSummary(
         [regionId]
       );
       if (regionRes.rows.length === 0) {
-        throw new AppError('Region not found', 404);
+        throw new AppError('Wilayah tidak ditemukan', 404);
       }
       const regionRow = regionRes.rows[0];
       const region: Region = {

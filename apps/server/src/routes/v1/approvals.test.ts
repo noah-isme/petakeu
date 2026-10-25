@@ -1,0 +1,169 @@
+import express, { json } from "express";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { approvalService } from "../../services/approval-service";
+import { buildScopeFilter } from "../../services/scope-service";
+import { errorHandler } from "../../utils/error-handler";
+
+import { approvalRouter } from "./approvals";
+
+import type { AddressInfo } from "node:net";
+import type { Server } from "node:http";
+import type { NextFunction, Request, Response } from "express";
+
+vi.mock("../../middleware/auth", async () => {
+  const actual = await vi.importActual<typeof import("../../middleware/auth")>("../../middleware/auth");
+  return {
+    ...actual,
+    // Tests inject the decoded identity directly; role checks stay real.
+    requireAuth: (req: Request, _res: Response, next: NextFunction) => {
+      const header = req.headers["x-test-user"];
+      if (typeof header === "string") {
+        req.user = JSON.parse(header) as Request["user"];
+      }
+      next();
+    },
+  };
+});
+
+vi.mock("../../services/approval-service", async () => {
+  const actual = await vi.importActual<typeof import("../../services/approval-service")>(
+    "../../services/approval-service"
+  );
+  return {
+    ...actual,
+    approvalService: {
+      ...actual.approvalService,
+      listWorkflows: vi.fn(),
+      listFiscalPeriodLocks: vi.fn(),
+      getWorkflow: vi.fn(),
+    },
+  };
+});
+
+vi.mock("../../services/scope-service", async () => {
+  const actual = await vi.importActual<typeof import("../../services/scope-service")>("../../services/scope-service");
+  return { ...actual, buildScopeFilter: vi.fn() };
+});
+
+const listItem = {
+  id: "wf-1",
+  uploadId: "up-1",
+  period: "2026-07",
+  status: "under_review",
+  submittedBy: "operator-1",
+  submittedAt: "2026-08-01T00:00:00.000Z",
+  reviewedBy: null,
+  reviewedAt: null,
+  reviewNotes: null,
+  reviewMetadata: {},
+  approvedBy: null,
+  approvedAt: null,
+  publishedBy: null,
+  publishedAt: null,
+  createdAt: "2026-08-01T00:00:00.000Z",
+  updatedAt: "2026-08-01T00:00:00.000Z",
+  upload: { filename: "jatim-juli.xlsx", createdBy: "operator-1", rowCount: 38, confirmedAt: null },
+};
+
+let server: Server;
+let baseUrl: string;
+
+beforeAll(async () => {
+  const app = express();
+  app.use(json());
+  app.use("/api/approvals", approvalRouter);
+  app.use(errorHandler);
+  server = app.listen(0);
+  await new Promise<void>((resolve) => server.once("listening", () => resolve()));
+  baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+});
+
+afterAll(async () => {
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+});
+
+beforeEach(() => {
+  vi.mocked(approvalService.listWorkflows).mockReset();
+  vi.mocked(approvalService.listWorkflows).mockResolvedValue({ data: [listItem] as never, total: 1 });
+  vi.mocked(approvalService.listFiscalPeriodLocks).mockReset();
+  vi.mocked(approvalService.listFiscalPeriodLocks).mockResolvedValue([
+    { period: "2026-06", lockedAt: "2026-07-05T00:00:00.000Z", lockedBy: "admin-1", reason: "Tutup buku" },
+  ]);
+  vi.mocked(approvalService.getWorkflow).mockReset();
+  vi.mocked(buildScopeFilter).mockReset();
+  vi.mocked(buildScopeFilter).mockResolvedValue(undefined);
+});
+
+async function get(path: string, user?: { sub: string; role: string }) {
+  const response = await fetch(`${baseUrl}${path}`, {
+    headers: user ? { "x-test-user": JSON.stringify(user) } : {},
+  });
+  return { status: response.status, body: (await response.json()) as Record<string, unknown> };
+}
+
+const viewer = { sub: "viewer-1", role: "viewer" };
+const operator = { sub: "operator-1", role: "operator" };
+const admin = { sub: "admin-1", role: "admin" };
+
+describe("GET /api/approvals", () => {
+  it("returns the list shape for an operator", async () => {
+    const { status, body } = await get("/api/approvals", operator);
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ data: [listItem], total: 1 });
+    expect(approvalService.listWorkflows).toHaveBeenCalledWith({
+      status: undefined,
+      period: undefined,
+      limit: 50,
+      offset: 0,
+      scope: undefined,
+    });
+  });
+
+  it("passes status, period and pagination through for an admin", async () => {
+    const { status } = await get("/api/approvals?status=approved&period=2026-07&page=3&pageSize=10", admin);
+    expect(status).toBe(200);
+    expect(approvalService.listWorkflows).toHaveBeenCalledWith(
+      expect.objectContaining({ status: "approved", period: "2026-07", limit: 10, offset: 20 })
+    );
+  });
+
+  it("wires the caller's region scope filter (scoped operator sees only in-scope workflows)", async () => {
+    const filter = vi.fn(() => ({ clause: "u.created_by = $1", params: ["op-jatim"] }));
+    vi.mocked(buildScopeFilter).mockResolvedValue(filter);
+    const { status } = await get("/api/approvals", { sub: "op-jatim", role: "operator" });
+    expect(status).toBe(200);
+    expect(buildScopeFilter).toHaveBeenCalledWith({ id: "op-jatim", role: "operator" });
+    expect(approvalService.listWorkflows).toHaveBeenCalledWith(expect.objectContaining({ scope: filter }));
+  });
+
+  it("rejects a viewer with 403 (operator+ only)", async () => {
+    const { status } = await get("/api/approvals", viewer);
+    expect(status).toBe(403);
+    expect(approvalService.listWorkflows).not.toHaveBeenCalled();
+  });
+
+  it("rejects an unknown status and a malformed page with 400", async () => {
+    expect((await get("/api/approvals?status=bogus", admin)).status).toBe(400);
+    expect((await get("/api/approvals?page=0", admin)).status).toBe(400);
+    expect((await get("/api/approvals?pageSize=500", admin)).status).toBe(400);
+    expect((await get("/api/approvals?period=2026-13", admin)).status).toBe(400);
+    expect(approvalService.listWorkflows).not.toHaveBeenCalled();
+  });
+});
+
+describe("GET /api/approvals/periods/locks", () => {
+  it("returns the locks shape for a viewer and is not shadowed by /:workflowId", async () => {
+    const { status, body } = await get("/api/approvals/periods/locks", viewer);
+    expect(status).toBe(200);
+    expect(body).toEqual({
+      data: [{ period: "2026-06", lockedAt: "2026-07-05T00:00:00.000Z", lockedBy: "admin-1", reason: "Tutup buku" }],
+    });
+    expect(approvalService.getWorkflow).not.toHaveBeenCalled();
+  });
+
+  it("rejects the public role", async () => {
+    const { status } = await get("/api/approvals/periods/locks", { sub: "p", role: "public" });
+    expect(status).toBe(403);
+  });
+});

@@ -7,6 +7,7 @@ import { initStorage } from './services/storage-service';
 import { startUploadWorker } from './jobs/upload-worker';
 import { startReportWorker } from './jobs/report-worker';
 import { startVisualReportWorker } from './jobs/visual-report-worker';
+import { startAlertEvaluationWorker } from './jobs/alert-evaluation-queue';
 import { startMvRefreshCron } from './jobs/mv-refresh-cron';
 import { startScheduledReportJobs } from './jobs/scheduled-report-cron';
 import { loadEnv } from './config/env';
@@ -44,6 +45,7 @@ async function main() {
   const uploadWorker = startUploadWorker();
   const reportWorker = startReportWorker();
   const visualReportWorker = startVisualReportWorker();
+  const alertEvaluationWorker = startAlertEvaluationWorker();
   const scheduledReportJobs = startScheduledReportJobs(env.scheduledReports);
   logger.info('[petakeu] Background workers started');
 
@@ -64,6 +66,7 @@ async function main() {
       await uploadWorker.close();
       await reportWorker.close();
       await visualReportWorker.close();
+      await alertEvaluationWorker.close();
       await scheduledReportJobs.close();
       await shutdownPg();
       await shutdownRedis();

@@ -2,10 +2,15 @@ import { Request, Response } from 'express';
 
 import { isRole } from '../middleware/auth';
 import { approvalService, normalizeFiscalPeriod } from '../services/approval-service';
+import { buildScopeFilter, scopeActorFromUser } from '../services/scope-service';
 import { asyncHandler } from '../utils/async-handler';
 import { AppError } from '../utils/app-error';
+import { requestParam } from '../utils/request-param';
+import { APPROVAL_STATUSES } from '../types/approval';
 
-import type { ApprovalActor, ApprovalReviewInput } from '../types/approval';
+import type { ApprovalActor, ApprovalReviewInput, ApprovalStatus } from '../types/approval';
+
+const MAX_LIST_PAGE_SIZE = 200;
 
 function requestBody(req: Request): Record<string, unknown> {
   return req.body && typeof req.body === 'object' && !Array.isArray(req.body)
@@ -15,10 +20,11 @@ function requestBody(req: Request): Record<string, unknown> {
 
 function actorFromRequest(req: Request): ApprovalActor {
   if (!req.user?.sub || !isRole(req.user.role)) {
-    throw new AppError('Unauthorized', 401);
+    throw new AppError('Tidak terautentikasi', 401);
   }
 
-  return { id: req.user.sub, role: req.user.role };
+  // Carries the optional `regionIds` claim for region-scope checks (Step 5.3).
+  return scopeActorFromUser(req.user);
 }
 
 function firstString(values: unknown[]): string | undefined {
@@ -27,9 +33,9 @@ function firstString(values: unknown[]): string | undefined {
 
 function uploadIdFromRequest(req: Request): string {
   const body = requestBody(req);
-  const uploadId = firstString([req.params.uploadId, req.params.approvalId, body.uploadId]);
+  const uploadId = firstString([requestParam(req, 'uploadId'), requestParam(req, 'approvalId'), body.uploadId]);
   if (!uploadId) {
-    throw new AppError('Upload ID is required', 400);
+    throw new AppError('ID unggahan wajib diisi', 400);
   }
   return uploadId;
 }
@@ -37,14 +43,14 @@ function uploadIdFromRequest(req: Request): string {
 function workflowIdFromRequest(req: Request): string {
   const body = requestBody(req);
   const workflowId = firstString([
-    req.params.workflowId,
-    req.params.approvalId,
-    req.params.uploadId,
+    requestParam(req, 'workflowId'),
+    requestParam(req, 'approvalId'),
+    requestParam(req, 'uploadId'),
     body.workflowId,
     body.approvalId,
   ]);
   if (!workflowId) {
-    throw new AppError('Approval workflow ID is required', 400);
+    throw new AppError('ID alur persetujuan wajib diisi', 400);
   }
   return workflowId;
 }
@@ -53,12 +59,12 @@ function reviewInput(req: Request): ApprovalReviewInput {
   const body = requestBody(req);
   const notes = body.notes ?? body.reviewNotes ?? body.comment;
   if (notes !== undefined && typeof notes !== 'string') {
-    throw new AppError('Review notes must be a string', 400);
+    throw new AppError('Catatan tinjauan harus berupa teks', 400);
   }
 
   const metadata = body.metadata;
   if (metadata !== undefined && (!metadata || typeof metadata !== 'object' || Array.isArray(metadata))) {
-    throw new AppError('Review metadata must be an object', 400);
+    throw new AppError('Metadata tinjauan harus berupa objek', 400);
   }
 
   return {
@@ -108,12 +114,61 @@ const get = asyncHandler(async (req: Request, res: Response) => {
   res.status(200).json({ data: workflow });
 });
 
+function queryString(req: Request, name: string): string | undefined {
+  const value = req.query[name];
+  if (value === undefined || value === '') return undefined;
+  if (typeof value !== 'string') {
+    throw new AppError(`Parameter ${name} tidak valid`, 400);
+  }
+  return value;
+}
+
+function positiveIntQuery(req: Request, name: string, fallback: number, max?: number): number {
+  const raw = queryString(req, name);
+  if (raw === undefined) return fallback;
+  const parsed = Number(raw);
+  if (!Number.isInteger(parsed) || parsed < 1 || (max !== undefined && parsed > max)) {
+    throw new AppError(`Parameter ${name} tidak valid`, 400);
+  }
+  return parsed;
+}
+
+function statusQuery(req: Request): ApprovalStatus | undefined {
+  const status = queryString(req, 'status');
+  if (status === undefined) return undefined;
+  if (!(APPROVAL_STATUSES as readonly string[]).includes(status)) {
+    throw new AppError('Status persetujuan tidak valid', 400);
+  }
+  return status as ApprovalStatus;
+}
+
+const list = asyncHandler(async (req: Request, res: Response) => {
+  const page = positiveIntQuery(req, 'page', 1);
+  const pageSize = positiveIntQuery(req, 'pageSize', 50, MAX_LIST_PAGE_SIZE);
+  const status = statusQuery(req);
+  const period = normalizeFiscalPeriod(queryString(req, 'period'), false);
+  const result = await approvalService.listWorkflows({
+    status,
+    period,
+    limit: pageSize,
+    offset: (page - 1) * pageSize,
+    // Region scope (Step 5.3): `undefined` for admins and unscoped users.
+    scope: await buildScopeFilter(actorFromRequest(req)),
+  });
+  res.status(200).json({ data: result.data, total: result.total, page, pageSize });
+});
+
+const listLocks = asyncHandler(async (_req: Request, res: Response) => {
+  const locks = await approvalService.listFiscalPeriodLocks();
+  res.status(200).json({ data: locks });
+});
+
 const lockPeriod = asyncHandler(async (req: Request, res: Response) => {
   const body = requestBody(req);
-  const period = normalizeFiscalPeriod(req.params.period ?? body.period);
+  const period = normalizeFiscalPeriod(firstString([requestParam(req, 'period')]) ?? body.period);
   const reason = body.reason;
   if (reason !== undefined && typeof reason !== 'string') {
-    throw new AppError('Lock reason must be a string', 400);
+    throw new AppError('Alasan penguncian harus berupa teks', 400);
   }
 
   const lock = await approvalService.lockFiscalPeriod(period, actorFromRequest(req), reason as string | undefined);
@@ -122,10 +177,10 @@ const lockPeriod = asyncHandler(async (req: Request, res: Response) => {
 
 const unlockPeriod = asyncHandler(async (req: Request, res: Response) => {
   const body = requestBody(req);
-  const period = normalizeFiscalPeriod(req.params.period ?? body.period);
+  const period = normalizeFiscalPeriod(firstString([requestParam(req, 'period')]) ?? body.period);
   const reason = body.reason;
   if (reason !== undefined && typeof reason !== 'string') {
-    throw new AppError('Unlock reason must be a string', 400);
+    throw new AppError('Alasan pembukaan kunci harus berupa teks', 400);
   }
 
   const result = await approvalService.unlockFiscalPeriod(
@@ -142,6 +197,8 @@ export const approvalController = {
   approve,
   publish,
   get,
+  list,
+  listLocks,
   lockPeriod,
   unlockPeriod,
 };

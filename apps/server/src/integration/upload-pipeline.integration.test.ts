@@ -148,7 +148,7 @@ describe('POST /api/uploads -> upload worker pipeline', () => {
     });
 
     expect(response.status).toBe(403);
-    expect(response.body.error).toMatch(/Insufficient permissions/i);
+    expect(response.body.error).toMatch(/Peran Anda tidak memiliki izin/i);
   });
 
   it('queues an Excel upload and persists payments, the materialized view, and invalidated cache state', async () => {

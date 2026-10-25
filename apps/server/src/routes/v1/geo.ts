@@ -48,6 +48,35 @@ import { geoController } from "../../controllers/geo-controller";
  *         $ref: '#/components/responses/InternalServerError'
  */
 
+/**
+ * @swagger
+ * /geo/periods:
+ *   get:
+ *     summary: List available data periods
+ *     description: Distinct months (YYYY-MM) present in the payments materialized view, newest first
+ *     tags: [Geography]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       '200':
+ *         description: Successful response
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 data:
+ *                   type: array
+ *                   items:
+ *                     type: string
+ *                     pattern: '^\d{4}-\d{2}$'
+ *       '401':
+ *         $ref: '#/components/responses/Unauthorized'
+ *       '500':
+ *         $ref: '#/components/responses/InternalServerError'
+ */
+
 export const geoRouter = Router();
 
 geoRouter.get("/choropleth", requireAuth, geoController.getChoropleth);
+geoRouter.get("/periods", requireAuth, geoController.getPeriods);

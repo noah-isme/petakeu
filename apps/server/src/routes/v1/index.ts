@@ -13,6 +13,10 @@ import { auditRouter } from './audit';
 import { analyticsRouter } from './analytics';
 import { approvalRouter } from './approvals';
 import { regionAliasRouter } from './region-aliases';
+import { metaRouter } from './meta';
+import { savedViewRouter } from './saved-views';
+import { meRouter } from './me';
+import { regionScopeRouter } from './region-scopes';
 
 export const apiRouter = Router();
 
@@ -29,3 +33,7 @@ apiRouter.use('/defisitwatch', defisitwatchRouter);
 apiRouter.use('/audit-logs', auditRouter);
 apiRouter.use('/analytics', analyticsRouter);
 apiRouter.use('/approvals', approvalRouter);
+apiRouter.use('/meta', metaRouter);
+apiRouter.use('/saved-views', savedViewRouter);
+apiRouter.use('/me', meRouter);
+apiRouter.use('/admin/region-scopes', regionScopeRouter);

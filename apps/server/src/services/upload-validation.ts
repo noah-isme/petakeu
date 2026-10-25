@@ -333,7 +333,7 @@ export async function validateUploadRow(db: Db, input: ParsedUploadRow): Promise
     const expected = Math.round(grossAmount * 0.15 * 100) / 100;
     const tolerance = Math.max(1, Math.abs(grossAmount) * CURRENCY_TOLERANCE_RATIO);
     if (Math.abs(shareAmount - expected) > tolerance) {
-      addFinding(findings, 'warning', 'share_calculation_mismatch', 'share_amount', 'Provincial share berbeda dari 15% gross', {
+      addFinding(findings, 'warning', 'share_calculation_mismatch', 'share_amount', 'Bagian provinsi berbeda dari 15% nilai bruto', {
         expected,
         provided: shareAmount,
         tolerance,
@@ -344,7 +344,7 @@ export async function validateUploadRow(db: Db, input: ParsedUploadRow): Promise
     const expected = Math.round((grossAmount - shareAmount) * 100) / 100;
     const tolerance = Math.max(1, Math.abs(grossAmount) * CURRENCY_TOLERANCE_RATIO);
     if (Math.abs(netAmount - expected) > tolerance) {
-      addFinding(findings, 'warning', 'net_calculation_mismatch', 'net_amount', 'Net revenue berbeda dari gross dikurangi share', {
+      addFinding(findings, 'warning', 'net_calculation_mismatch', 'net_amount', 'Pendapatan bersih berbeda dari nilai bruto dikurangi bagian provinsi', {
         expected,
         provided: netAmount,
         tolerance,
@@ -401,7 +401,7 @@ export async function validateUploadRow(db: Db, input: ParsedUploadRow): Promise
   }
 
   if (period && await isLocked(db, period)) {
-    addFinding(findings, 'error', 'locked_period', 'period', `Fiscal period ${period} is locked`);
+    addFinding(findings, 'error', 'locked_period', 'period', `Periode ${period} telah dikunci oleh admin`);
   }
 
   let duplicate = false;
@@ -414,7 +414,7 @@ export async function validateUploadRow(db: Db, input: ParsedUploadRow): Promise
     );
     duplicate = Boolean(result.rows[0]?.exists);
     if (duplicate) {
-      addFinding(findings, 'warning', 'duplicate_overwrite', 'region', 'Data untuk wilayah, periode, dan sumber sudah ada dan akan di-upsert');
+      addFinding(findings, 'warning', 'duplicate_overwrite', 'region', 'Data untuk wilayah, periode, dan sumber sudah ada dan akan ditimpa');
     }
   }
 

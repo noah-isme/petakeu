@@ -8,12 +8,20 @@ import { AppError } from "../utils/app-error";
 import { logger } from "../utils/logger";
 import { uploadsTotal } from "../utils/metrics";
 import { isRole } from "../middleware/auth";
+import { requestParam } from "../utils/request-param";
+import { scopeActorFromUser } from "../services/scope-service";
 
+import type { ScopeActor } from "../types/approval";
 import type { ConfirmUploadInput, RegionAliasInput, StagedRowPatch } from "../types/upload";
 
 function actorId(req: Request): string {
-  if (!req.user?.sub || !isRole(req.user.role)) throw new AppError('Unauthorized', 401);
+  if (!req.user?.sub || !isRole(req.user.role)) throw new AppError('Tidak terautentikasi', 401);
   return req.user.sub;
+}
+
+/** Region-scope actor (`{ id: sub, role, regionIds }`); audit fields keep using `actor.id`. */
+function scopeActor(req: Request): ScopeActor {
+  return scopeActorFromUser(req.user);
 }
 
 function bodyObject(req: Request): Record<string, unknown> {
@@ -25,7 +33,7 @@ function bodyObject(req: Request): Record<string, unknown> {
 const handleUpload = asyncHandler(async (req: Request, res: Response) => {
   const file = req.file;
   if (!file) {
-    throw new AppError("No file uploaded", 400);
+    throw new AppError("Tidak ada file yang diunggah", 400);
   }
 
   const result = await uploadService.enqueueUpload({
@@ -67,16 +75,16 @@ const handleUpload = asyncHandler(async (req: Request, res: Response) => {
   });
 });
 
-const listUploads = asyncHandler(async (_req: Request, res: Response) => {
-  const uploads = await uploadService.listUploads();
+const listUploads = asyncHandler(async (req: Request, res: Response) => {
+  const uploads = await uploadService.listUploads(scopeActor(req));
   res.json({ data: uploads });
 });
 
 const getUpload = asyncHandler(async (req: Request, res: Response) => {
-  const { id } = req.params;
-  const record = await uploadService.getUpload(id);
+  const id = requestParam(req, "id");
+  const record = await uploadService.getUpload(id, scopeActor(req));
   if (!record) {
-    throw new AppError("Upload not found", 404);
+    throw new AppError("Unggahan tidak ditemukan", 404);
   }
 
   res.json({ data: record });
@@ -100,7 +108,7 @@ const getTemplate = asyncHandler(async (_req: Request, res: Response) => {
 const getUploadRows = asyncHandler(async (req: Request, res: Response) => {
   const page = Number(req.query.page ?? 1);
   const pageSize = Number(req.query.pageSize ?? 50);
-  const result = await uploadService.getUploadRows(req.params.id, page, pageSize);
+  const result = await uploadService.getUploadRows(requestParam(req, "id"), page, pageSize, scopeActor(req));
   res.json({
     data: result.data,
     meta: {
@@ -129,7 +137,13 @@ const updateUploadRow = asyncHandler(async (req: Request, res: Response) => {
       : undefined,
   };
   const revision = body.revision === undefined ? undefined : Number(body.revision);
-  const row = await uploadService.updateUploadRow(req.params.id, req.params.rowId, patch, actorId(req), revision);
+  const row = await uploadService.updateUploadRow(
+    requestParam(req, "id"),
+    requestParam(req, "rowId"),
+    patch,
+    scopeActor(req),
+    revision,
+  );
   res.json({ data: row });
 });
 
@@ -140,7 +154,7 @@ const confirmUpload = asyncHandler(async (req: Request, res: Response) => {
     : Array.isArray(body.acknowledgedFindingIds)
       ? body.acknowledgedFindingIds
       : undefined;
-  const record = await uploadService.confirmUpload(req.params.id, actorId(req), {
+  const record = await uploadService.confirmUpload(requestParam(req, "id"), scopeActor(req), {
     acknowledgedWarningIds: acknowledgedIds?.map(String),
     acknowledgeWarnings: body.acknowledgeWarnings === true,
     overwriteConfirmed: body.overwriteConfirmed === true,
@@ -149,7 +163,7 @@ const confirmUpload = asyncHandler(async (req: Request, res: Response) => {
 });
 
 const cancelUpload = asyncHandler(async (req: Request, res: Response) => {
-  const record = await uploadService.cancelUpload(req.params.id, actorId(req));
+  const record = await uploadService.cancelUpload(requestParam(req, "id"), scopeActor(req));
   res.json({ data: record });
 });
 
@@ -165,27 +179,27 @@ const listRegionAliases = asyncHandler(async (req: Request, res: Response) => {
 const createRegionAlias = asyncHandler(async (req: Request, res: Response) => {
   const body = bodyObject(req);
   if (typeof body.alias !== 'string' || typeof body.regionId !== 'string') {
-    throw new AppError('alias and regionId are required', 400);
+    throw new AppError('alias dan regionId wajib diisi', 400);
   }
   const alias = await uploadService.createRegionAlias(
     { alias: body.alias, regionId: body.regionId } as RegionAliasInput,
-    actorId(req),
+    scopeActor(req),
   );
   res.status(201).json({ data: alias });
 });
 
 const updateRegionAlias = asyncHandler(async (req: Request, res: Response) => {
   const body = bodyObject(req);
-  const alias = await uploadService.updateRegionAlias(req.params.aliasId, {
+  const alias = await uploadService.updateRegionAlias(requestParam(req, "aliasId"), {
     alias: typeof body.alias === 'string' ? body.alias : undefined,
     regionId: typeof body.regionId === 'string' ? body.regionId : undefined,
     active: body.active === undefined ? undefined : Boolean(body.active),
-  }, actorId(req));
+  }, scopeActor(req));
   res.json({ data: alias });
 });
 
 const deleteRegionAlias = asyncHandler(async (req: Request, res: Response) => {
-  const alias = await uploadService.deactivateRegionAlias(req.params.aliasId, actorId(req));
+  const alias = await uploadService.deactivateRegionAlias(requestParam(req, "aliasId"), scopeActor(req));
   res.json({ data: alias });
 });
 

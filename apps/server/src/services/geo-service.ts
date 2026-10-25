@@ -150,18 +150,28 @@ export async function buildChoropleth(
         } as ChoroplethFeature;
       });
 
-      const ranges: LegendRange[] = bins.map((bin) => ({
-        min: bin.min,
-        max: bin.max,
-        label: bin.label,
-      }));
+      const labels = bins.map((b) => b.label);
 
-      const legend: LegendDefinition = {
-        method: 'quantile',
-        bins: bins.map((b) => b.max),
-        labels: bins.map((b) => b.label),
-        ranges,
-      };
+      // Public mode must not expose rupiah class boundaries: keep labels only.
+      const legend: LegendDefinition = options.publicMode
+        ? {
+            method: 'quantile',
+            bins: [],
+            labels,
+            ranges: bins.map((bin) => ({ label: bin.label })),
+          }
+        : {
+            method: 'quantile',
+            bins: bins.map((b) => b.max),
+            labels,
+            ranges: bins.map(
+              (bin): LegendRange => ({
+                min: bin.min,
+                max: bin.max,
+                label: bin.label,
+              })
+            ),
+          };
 
       const response = {
         type: 'FeatureCollection',
@@ -183,9 +193,32 @@ export async function buildChoropleth(
   });
 }
 
+/**
+ * Distinct months (YYYY-MM) present in mv_payments_with_cut, newest first.
+ * Cached under `petakeu:geo:choropleth:periods` so invalidateChoroplethCache()
+ * (called by the upload worker after the MV refresh) clears it too.
+ */
+export async function listPeriods(): Promise<string[]> {
+  return getCached<string[]>(
+    'choropleth:periods',
+    async () => {
+      const pool = getPgPool();
+      const queryStart = Date.now();
+      const { rows } = await pool.query<{ period: string }>(
+        `SELECT DISTINCT to_char(period, 'YYYY-MM') AS period
+         FROM mv_payments_with_cut
+         ORDER BY period DESC`
+      );
+      dbQueryDuration.observe({ query_type: 'select', table: 'mv_payments' }, (Date.now() - queryStart) / 1000);
+      return rows.map((row) => row.period);
+    },
+    { ttl: loadEnv().choroplethCacheTtl, keyPrefix: 'petakeu:geo' }
+  );
+}
+
 export async function invalidateChoroplethCache(): Promise<void> {
   await invalidateCacheByPrefix('geo:choropleth');
   logger.info('Choropleth cache invalidated');
 }
 
-export const geoService = { buildChoropleth, invalidateChoroplethCache };
+export const geoService = { buildChoropleth, listPeriods, invalidateChoroplethCache };

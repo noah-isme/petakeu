@@ -2,10 +2,17 @@
 import { getPgPool } from '../db/postgres';
 import { hasMinimumRole, isRole } from '../middleware/auth';
 import { AppError } from '../utils/app-error';
+import { dbPeriod } from '../utils/db-period';
+import { APPROVAL_STATUSES as APPROVAL_STATUS_VALUES } from '../types/approval';
+
+import { assertUploadRegionsInScope } from './scope-service';
 
 import type { PoolClient } from 'pg';
 import type {
   ApprovalActor,
+  ApprovalListOptions,
+  ApprovalListResult,
+  ApprovalWorkflowListItem,
   ApprovalReviewInput,
   ApprovalStatus,
   ApprovalTransition,
@@ -14,6 +21,13 @@ import type {
 } from '../types/approval';
 
 const FISCAL_PERIOD_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
+const DEFAULT_PAGE_SIZE = 50;
+const MAX_PAGE_SIZE = 200;
+
+/** Indonesian, user-facing message for a write blocked by a fiscal period lock. */
+export function lockedPeriodMessage(period: string): string {
+  return `Periode ${period} telah dikunci oleh admin.`;
+}
 
 type ApprovalRow = Record<string, unknown>;
 
@@ -23,13 +37,13 @@ export function normalizeFiscalPeriod(value: unknown, required: false): string |
 export function normalizeFiscalPeriod(value: unknown, required = true): string | undefined {
   if (value === undefined || value === null || value === '') {
     if (required) {
-      throw new AppError('Fiscal period is required', 400);
+      throw new AppError('Periode fiskal wajib diisi', 400);
     }
     return undefined;
   }
 
   if (typeof value !== 'string' || !FISCAL_PERIOD_PATTERN.test(value)) {
-    throw new AppError('Fiscal period must use YYYY-MM format', 400);
+    throw new AppError('Periode fiskal harus berformat YYYY-MM', 400);
   }
 
   return value;
@@ -39,13 +53,13 @@ function toDatabasePeriod(period: string): string {
   return `${period}-01`;
 }
 
+/**
+ * node-pg returns DATE columns as Date objects at local midnight, so the period
+ * must be read with local getters (dbPeriod); toISOString() would shift a
+ * 2026-07-01 DATE to 2026-06 in any timezone east of UTC (e.g. WIB).
+ */
 function fromDatabasePeriod(value: unknown): string | null {
-  if (value === null || value === undefined) {
-    return null;
-  }
-
-  const stringValue = value instanceof Date ? value.toISOString().slice(0, 10) : String(value);
-  return /^\d{4}-\d{2}-\d{2}$/.test(stringValue) ? stringValue.slice(0, 7) : stringValue;
+  return dbPeriod(value);
 }
 
 function toRecord(value: unknown): Record<string, unknown> {
@@ -111,7 +125,7 @@ function rowToLock(row: ApprovalRow): FiscalPeriodLock {
 
 function requireActor(actor: ApprovalActor, minimumRole: 'operator' | 'admin'): void {
   if (!actor.id || !isRole(actor.role) || !hasMinimumRole(actor.role, minimumRole)) {
-    throw new AppError('Insufficient permissions', 403);
+    throw new AppError('Peran Anda tidak memiliki izin untuk tindakan ini', 403);
   }
 }
 
@@ -143,7 +157,7 @@ async function assertPeriodUnlockedWithClient(client: PoolClient, period: string
   );
 
   if (result.rows[0]?.locked) {
-    throw new AppError(`Fiscal period ${period} is locked`, 409);
+    throw new AppError(lockedPeriodMessage(period), 409, { lockedPeriods: [period] });
   }
 }
 
@@ -161,8 +175,30 @@ export async function isFiscalPeriodLocked(period: string): Promise<boolean> {
 export async function assertFiscalPeriodUnlocked(period: string): Promise<void> {
   const normalizedPeriod = normalizeFiscalPeriod(period);
   if (await isFiscalPeriodLocked(normalizedPeriod)) {
-    throw new AppError(`Fiscal period ${normalizedPeriod} is locked`, 409);
+    throw new AppError(lockedPeriodMessage(normalizedPeriod), 409, { lockedPeriods: [normalizedPeriod] });
   }
+}
+
+/**
+ * Returns the subset of `periods` (YYYY-MM) that are locked, sorted. Runs on
+ * the caller's transaction client when one is given so the check sees the
+ * same snapshot as the writes that follow.
+ */
+export async function findLockedPeriods(
+  periods: Iterable<string>,
+  client?: Pick<PoolClient, 'query'>
+): Promise<string[]> {
+  const unique = [...new Set([...periods].filter((period) => FISCAL_PERIOD_PATTERN.test(period)))];
+  if (unique.length === 0) return [];
+  const db = client ?? getPgPool();
+  const result = await db.query<{ period: string }>(
+    `SELECT to_char(period, 'YYYY-MM') AS period
+       FROM fiscal_period_locks
+      WHERE period = ANY($1::date[])
+      ORDER BY period`,
+    [unique.map(toDatabasePeriod)]
+  );
+  return result.rows.map((row) => String(row.period));
 }
 
 async function loadWorkflow(client: PoolClient, identifier: string, forUpdate = false): Promise<ApprovalRow> {
@@ -178,7 +214,7 @@ async function loadWorkflow(client: PoolClient, identifier: string, forUpdate = 
   );
 
   if (result.rows.length === 0) {
-    throw new AppError('Approval workflow not found', 404);
+    throw new AppError('Alur persetujuan tidak ditemukan', 404);
   }
 
   return result.rows[0] as ApprovalRow;
@@ -237,12 +273,15 @@ export async function submitUpload(
     );
 
     if (uploadResult.rows.length === 0) {
-      throw new AppError('Upload not found', 404);
+      throw new AppError('Unggahan tidak ditemukan', 404);
     }
+    // Region scope (Step 5.3): every staged region must be in the actor's scope;
+    // a scoped operator is denied (403) for uploads with no staged rows.
+    await assertUploadRegionsInScope(client, uploadId, actor);
 
     const upload = uploadResult.rows[0] as ApprovalRow;
     if (!['parsed', 'persisted'].includes(String(upload.status))) {
-      throw new AppError('Upload is not ready for approval', 409);
+      throw new AppError('Unggahan belum siap diajukan untuk persetujuan', 409);
     }
 
     const derivedPeriod = explicitPeriod ?? uploadPeriod(upload.summary);
@@ -265,12 +304,12 @@ export async function submitUpload(
     if (existingResult.rows.length > 0) {
       const existing = existingResult.rows[0] as ApprovalRow;
       if (existing.status !== 'draft') {
-        throw new AppError(`Invalid approval transition from ${String(existing.status)}`, 409);
+        throw new AppError(`Transisi persetujuan dari status ${String(existing.status)} tidak valid`, 409);
       }
 
       const existingPeriod = fromDatabasePeriod(existing.period);
       if (existingPeriod && derivedPeriod && existingPeriod !== derivedPeriod) {
-        throw new AppError('Approval workflow period cannot be changed', 409);
+        throw new AppError('Periode alur persetujuan tidak dapat diubah', 409);
       }
       workflowId = String(existing.id);
     } else {
@@ -313,13 +352,14 @@ export async function reviewWorkflow(
 ): Promise<ApprovalWorkflow> {
   requireActor(actor, 'operator');
   if (input.notes !== undefined && input.notes.length > 4000) {
-    throw new AppError('Review notes must be 4000 characters or fewer', 400);
+    throw new AppError('Catatan tinjauan maksimal 4000 karakter', 400);
   }
 
   return withTransaction(async (client) => {
     const workflow = await loadWorkflow(client, identifier, true);
+    await assertUploadRegionsInScope(client, String(workflow.upload_id), actor);
     if (workflow.status !== 'under_review') {
-      throw new AppError(`Invalid approval transition from ${String(workflow.status)}`, 409);
+      throw new AppError(`Transisi persetujuan dari status ${String(workflow.status)} tidak valid`, 409);
     }
     await assertWorkflowPeriodUnlocked(client, workflow);
 
@@ -368,10 +408,10 @@ export async function approveWorkflow(
   return withTransaction(async (client) => {
     const workflow = await loadWorkflow(client, identifier, true);
     if (workflow.status !== 'under_review') {
-      throw new AppError(`Invalid approval transition from ${String(workflow.status)}`, 409);
+      throw new AppError(`Transisi persetujuan dari status ${String(workflow.status)} tidak valid`, 409);
     }
     if (!workflow.reviewed_at) {
-      throw new AppError('Workflow must be reviewed before approval', 409);
+      throw new AppError('Alur persetujuan harus ditinjau sebelum disetujui', 409);
     }
     await assertWorkflowPeriodUnlocked(client, workflow);
 
@@ -400,7 +440,7 @@ export async function publishWorkflow(
   return withTransaction(async (client) => {
     const workflow = await loadWorkflow(client, identifier, true);
     if (workflow.status !== 'approved') {
-      throw new AppError(`Invalid approval transition from ${String(workflow.status)}`, 409);
+      throw new AppError(`Transisi persetujuan dari status ${String(workflow.status)} tidak valid`, 409);
     }
     await assertWorkflowPeriodUnlocked(client, workflow);
 
@@ -433,10 +473,96 @@ export async function getWorkflow(identifier: string): Promise<ApprovalWorkflow>
   );
 
   if (result.rows.length === 0) {
-    throw new AppError('Approval workflow not found', 404);
+    throw new AppError('Alur persetujuan tidak ditemukan', 404);
   }
 
   return rowToWorkflow(result.rows[0] as ApprovalRow);
+}
+
+function rowToListItem(row: ApprovalRow): ApprovalWorkflowListItem {
+  return {
+    ...rowToWorkflow(row),
+    upload: {
+      filename: (row.upload_filename as string | null) ?? null,
+      createdBy: (row.upload_created_by as string | null) ?? null,
+      rowCount: row.upload_row_count === null || row.upload_row_count === undefined ? null : Number(row.upload_row_count),
+      confirmedAt: (row.upload_confirmed_at as string | null) ?? null,
+    },
+  };
+}
+
+/**
+ * Paginated approval queue, newest activity first. `scope` is the region
+ * scope filter (`buildScopeFilter` -> `scopeFilterSql`); `undefined` = no filter.
+ */
+export async function listWorkflows(options: ApprovalListOptions = {}): Promise<ApprovalListResult> {
+  const conditions: string[] = [];
+  const params: unknown[] = [];
+
+  if (options.status !== undefined) {
+    if (!(APPROVAL_STATUS_VALUES as readonly string[]).includes(options.status)) {
+      throw new AppError('Status persetujuan tidak valid', 400);
+    }
+    params.push(options.status);
+    conditions.push(`w.status = $${params.length}`);
+  }
+  const period = normalizeFiscalPeriod(options.period, false);
+  if (period) {
+    params.push(toDatabasePeriod(period));
+    conditions.push(`w.period = $${params.length}::date`);
+  }
+  if (options.scope) {
+    const filter = options.scope('u', params.length + 1);
+    if (filter.clause) {
+      params.push(...filter.params);
+      conditions.push(`(${filter.clause})`);
+    }
+  }
+
+  const limit = Math.min(Math.max(Math.trunc(options.limit ?? DEFAULT_PAGE_SIZE), 1), MAX_PAGE_SIZE);
+  const offset = Math.max(Math.trunc(options.offset ?? 0), 0);
+  params.push(limit, offset);
+  const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+
+  const result = await getPgPool().query(
+    `SELECT w.id::text, w.upload_id::text, w.period, w.status,
+            w.submitted_by, w.submitted_at, w.reviewed_by, w.reviewed_at,
+            w.review_notes, w.review_metadata, w.approved_by, w.approved_at,
+            w.published_by, w.published_at, w.created_at, w.updated_at,
+            u.filename AS upload_filename, u.created_by AS upload_created_by,
+            u.row_count AS upload_row_count, u.confirmed_at AS upload_confirmed_at,
+            COUNT(*) OVER() AS total_count
+       FROM approval_workflows w
+       JOIN uploads u ON u.id = w.upload_id
+       ${where}
+      ORDER BY w.updated_at DESC, w.id
+      LIMIT $${params.length - 1} OFFSET $${params.length}`,
+    params
+  );
+
+  const rows = result.rows as ApprovalRow[];
+  let total = rows.length > 0 ? Number(rows[0].total_count) : 0;
+  if (rows.length === 0 && offset > 0) {
+    // Past the last page: COUNT(*) OVER() has no row to ride on.
+    const countResult = await getPgPool().query(
+      `SELECT COUNT(*)::int AS total
+         FROM approval_workflows w
+         JOIN uploads u ON u.id = w.upload_id
+         ${where}`,
+      params.slice(0, -2)
+    );
+    total = Number(countResult.rows[0]?.total ?? 0);
+  }
+  return { data: rows.map(rowToListItem), total };
+}
+
+export async function listFiscalPeriodLocks(): Promise<FiscalPeriodLock[]> {
+  const result = await getPgPool().query(
+    `SELECT period, locked_at, locked_by, reason
+       FROM fiscal_period_locks
+      ORDER BY period DESC`
+  );
+  return (result.rows as ApprovalRow[]).map(rowToLock);
 }
 
 export async function lockFiscalPeriod(
@@ -447,7 +573,7 @@ export async function lockFiscalPeriod(
   requireActor(actor, 'admin');
   const normalizedPeriod = normalizeFiscalPeriod(period);
   if (reason !== undefined && reason.length > 1000) {
-    throw new AppError('Lock reason must be 1000 characters or fewer', 400);
+    throw new AppError('Alasan penguncian maksimal 1000 karakter', 400);
   }
 
   return withTransaction(async (client) => {
@@ -459,7 +585,7 @@ export async function lockFiscalPeriod(
       [toDatabasePeriod(normalizedPeriod)]
     );
     if (existing.rows.length > 0) {
-      throw new AppError(`Fiscal period ${normalizedPeriod} is already locked`, 409);
+      throw new AppError(`Periode ${normalizedPeriod} sudah dikunci`, 409);
     }
 
     const inserted = await client.query(
@@ -486,7 +612,7 @@ export async function unlockFiscalPeriod(
   requireActor(actor, 'admin');
   const normalizedPeriod = normalizeFiscalPeriod(period);
   if (reason !== undefined && reason.length > 1000) {
-    throw new AppError('Unlock reason must be 1000 characters or fewer', 400);
+    throw new AppError('Alasan pembukaan kunci maksimal 1000 karakter', 400);
   }
 
   return withTransaction(async (client) => {
@@ -495,7 +621,7 @@ export async function unlockFiscalPeriod(
       [toDatabasePeriod(normalizedPeriod)]
     );
     if (existing.rows.length === 0) {
-      throw new AppError(`Fiscal period ${normalizedPeriod} is not locked`, 404);
+      throw new AppError(`Periode ${normalizedPeriod} tidak sedang dikunci`, 404);
     }
 
     await client.query(`DELETE FROM fiscal_period_locks WHERE period = $1::date`, [
@@ -521,6 +647,9 @@ export const approvalService = {
   approveWorkflow,
   publishWorkflow,
   getWorkflow,
+  listWorkflows,
+  listFiscalPeriodLocks,
+  findLockedPeriods,
   lockFiscalPeriod,
   unlockFiscalPeriod,
   isFiscalPeriodLocked,

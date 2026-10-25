@@ -9,7 +9,12 @@ export type ApprovalEventType = (typeof APPROVAL_EVENT_TYPES)[number];
 export interface ApprovalActor {
   id: string;
   role: Role;
+  /** Optional JWT `regionIds` claim; only ever narrows the DB scope (Step 5.3). */
+  regionIds?: string[];
 }
+
+/** The caller as seen by region-scope enforcement (built from `req.user`). */
+export type ScopeActor = ApprovalActor;
 
 export interface ApprovalReviewInput {
   notes?: string;
@@ -53,4 +58,39 @@ export interface FiscalPeriodLock {
   lockedAt: string;
   lockedBy: string;
   reason?: string | null;
+}
+
+export interface ApprovalUploadSummary {
+  filename: string | null;
+  createdBy: string | null;
+  rowCount: number | null;
+  confirmedAt: string | null;
+}
+
+export interface ApprovalWorkflowListItem extends ApprovalWorkflow {
+  upload: ApprovalUploadSummary;
+}
+
+/**
+ * Builds an SQL predicate restricting rows by the caller's region scope.
+ * `uploadAlias` is the SQL alias of the `uploads` table; placeholders must be
+ * numbered from `firstParamIndex`. Implemented by Step 5.3 (`scopeFilterSql`).
+ */
+export type ApprovalScopeFilter = (
+  uploadAlias: string,
+  firstParamIndex: number
+) => { clause: string; params: unknown[] };
+
+export interface ApprovalListOptions {
+  status?: ApprovalStatus;
+  period?: string;
+  limit?: number;
+  offset?: number;
+  /** Region scope filter; `undefined` means unrestricted (until Step 5.3 wires it). */
+  scope?: ApprovalScopeFilter;
+}
+
+export interface ApprovalListResult {
+  data: ApprovalWorkflowListItem[];
+  total: number;
 }

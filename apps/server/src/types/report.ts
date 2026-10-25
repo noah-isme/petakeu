@@ -49,6 +49,17 @@ export interface ReportJobData {
   reportType?: ReportType;
 }
 
+/** The authenticated caller a report query is evaluated for. */
+export interface ReportActor {
+  sub: string;
+  role?: string;
+}
+
+export interface ReportListOptions {
+  status?: ReportStatus;
+  limit?: number;
+}
+
 export interface ReportSummaryRegion {
   regionId: string;
   regionName: string;
@@ -98,6 +109,8 @@ export interface ReportJob {
   updatedAt: string;
   expiresAt?: string;
   errorMessage?: string;
+  /** JWT `sub` of the requester, `system:scheduler` for scheduled jobs, absent for legacy rows. */
+  requestedBy?: string;
   summary?: ReportSummary | null;
   periodFrom?: string;
   periodTo?: string;
