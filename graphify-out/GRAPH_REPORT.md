@@ -1,22 +1,22 @@
-# Graph Report - petakeu  (2026-10-25)
+# Graph Report - petakeu  (2026-11-01)
 
 ## Corpus Check
-- 726 files · ~598,588 words
+- 803 files · ~678,939 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 6043 nodes · 8743 edges · 618 communities (386 shown, 232 thin omitted)
-- Extraction: 98% EXTRACTED · 2% INFERRED · 0% AMBIGUOUS · INFERRED: 191 edges (avg confidence: 0.55)
+- 6641 nodes · 10220 edges · 596 communities (392 shown, 204 thin omitted)
+- Extraction: 98% EXTRACTED · 2% INFERRED · 0% AMBIGUOUS · INFERRED: 229 edges (avg confidence: 0.57)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `224cdf80`
+- Built from commit: `d456e5fa`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
 - E2E Test Suite Handoff & Review Report: Petakeu R1 & R2
-- report-worker.ts
+- upload-service.ts
 - web/.eslintrc.json
 - cn
 - dependencies
@@ -30,28 +30,28 @@
 - handlers.ts
 - upload-controller.ts
 - BRIEFING — 2026-08-11T01:03:30Z
-- redis.ts
+- vitest
 - Milestone 2 Review Report: Backend Pipelines, Streaming & Security
 - scheduled-report-cron.ts
 - App.tsx
 - compilerOptions
 - scripts
-- ReportingMatrixTable.tsx
+- ReportBuilderPage.tsx
 - Review and Adversarial Assessment: Milestone 3 — Frontend Alignments & E2E Browser Verification
 - dependencies
 - scenarios.ts
-- upload-worker.ts
-- MapDashboard.tsx
+- getPgPool
+- Phase 3: Frontend Switchover (Week 4-5)
 - scripts
 - devDependencies
-- getPgPool
+- ReportingMatrixTable.tsx
 - Analysis: Milestone M2 — Comprehensive Readiness Health Checks (`GET /healthz`)
 - seed-regions.ts
 - mockServiceWorker.js
 - upload-validation.ts
 - Backend Integration Tests & Docker Services Investigation Report
 - scheduled-report-service.ts
-- @aws-sdk/s3-request-presigner
+- useFocusTrap.ts
 - BRIEFING — 2026-08-11T01:03:14Z
 - BRIEFING — 2026-08-11T01:03:35Z
 - BRIEFING — 2026-08-11T01:03:30Z
@@ -60,7 +60,7 @@
 - 006_approval_workflow.sql
 - 1. Observation
 - Architecture & Test Environment Survey Report
-- saved-view-controller.ts
+- saved-view-service.ts
 - Technical Survey & Architectural Analysis: Extended PDF & Excel Report Generation
 - Analysis Report: Milestone 1 Features 3 & 4 (Region Caching & Cache Metrics)
 - Analysis Report: Choropleth Query Parameters Wiring & Redis Caching Standardization (Features 1 & 2)
@@ -68,27 +68,27 @@
 - 1.2 Verbatim Errors and Failure Breakdown
 - validators/analytics.ts
 - analytics-service.ts
-- logger.ts
+- audit-service.ts
 - Handoff Report: E2E Test Suite Audit — Redis Caching & Extended Reports
-- storage-service.ts
+- src/index.ts
 - express
 - helmet
 - jsonwebtoken
 - run-isolated-integration.mjs
-- web/src/types/analytics.ts
+- MapRoute.tsx
 - node-cron
-- nodemailer
+- approval-notification-service.ts
 - @opentelemetry/api
 - @opentelemetry/auto-instrumentations-node
-- @opentelemetry/exporter-prometheus
+- RegionScopesPage.tsx
 - approval-service.ts
-- @opentelemetry/resources
-- @opentelemetry/sdk-metrics
-- @opentelemetry/sdk-node
+- ApprovalsPage.tsx
+- ReviewRowEditor.tsx
+- report-template-service.ts
 - scope-service.ts
 - BRIEFING — 2026-08-27T07:20:00Z
 - pg
-- pino
+- 5. Functional Requirements
 - Implementation Plan Report: Milestone 1 — Streaming Export for Large Datasets
 - Security Documentation
 - UI/UX Design System - Petakeu Dashboard
@@ -96,12 +96,12 @@
 - zod
 - BRIEFING — 2026-08-27T13:17:18+07:00
 - Handoff Report: Playwright E2E Verification & Monorepo Build Gates
-- @types/pg
+- buildRankingQuery
 - map-dashboard.spec.ts
 - navigation-and-pages.spec.ts
 - reports-and-about.spec.ts
 - upload-feature.spec.ts
-- MapPage.tsx
+- lib/auth.ts
 - Feature 5 Technical Analysis Report: Explicit Cache Invalidation Hooks
 - BRIEFING — 2026-08-10T18:28:11Z
 - Handoff Report: Milestone 1 Features 3 & 4 (Region Caching & Cache Metrics)
@@ -119,10 +119,10 @@
 - What You Must Do When Invoked
 - Petakeu System Architecture
 - Testing Strategy Documentation
-- Table Definitions
+- Database Schema Documentation
 - new-feature.md
 - server/.eslintrc.json
-- Entity Definitions
+- Request/Response Types
 - UI/UX Design Specification — Petakeu Dashboard
 - Orchestrator Soft Handoff: Petakeu Release Hardening
 - ADR-002: Quantile Classification for Choropleth Maps
@@ -149,14 +149,14 @@
 - graphify reference: extra exports and benchmark
 - compilerOptions
 - graphify reference: extra exports and benchmark
-- fiscal-controller.ts
+- v1/index.ts
 - BRIEFING — 2026-08-11T01:01:44+07:00
 - Frontend QA Checklist
 - graphify reference: query, path, explain
 - graphify reference: query, path, explain
 - Handoff Report: Milestone 3 Review & Adversarial Analysis — E2E Verification & Mock Hardening
 - run-r4-live-suite.mjs
-- server/package.json
+- adr/README.md
 - BRIEFING — 2026-08-11T01:02:00Z
 - BRIEFING — 2026-08-11T00:54:17Z
 - Production Deployment Guide
@@ -168,13 +168,13 @@
 - graphify reference: incremental update and cluster-only
 - BRIEFING — 2026-08-11T01:01:45Z
 - scheduled-report.ts
-- Environment Setup
-- AdminDashboard.tsx
+- Scaling Guidelines
+- ReportsPage.tsx
 - Database Migration
 - BRIEFING — 2026-08-27T06:31:00Z
 - Deployment Methods
-- RegionScopesPage.tsx
-- middleware/auth.ts
+- TargetsPage.tsx
+- MapPage.tsx
 - BRIEFING — 2026-08-11T00:56:33Z
 - graphify reference: GitHub clone and cross-repo merge
 - graphify reference: transcribe video and audio
@@ -184,7 +184,7 @@
 - Review & Adversarial Verification Report: Milestone 3 Final Review
 - data/fiscal.ts
 - report-email-service.ts
-- AGENTS.md
+- UploadPage.test.tsx
 - SavedViewsMenu.tsx
 - Monitoring & Observability
 - rules/graphify.md
@@ -194,19 +194,19 @@
 - getScenarioDataset
 - analytics-controller.ts
 - Handoff Report: Challenger M1 Verification (Streaming Export for Large Datasets)
-- ts-node
+- scope-service.test.ts
 - BRIEFING — 2026-08-27T07:01:00Z
-- @types/jsonwebtoken
+- analytics-utils.ts
 - ux-trust-and-workflow-gaps.md
-- @types/morgan
-- @types/multer
+- Phase 1 — parallel workstreams (disjoint ownership)
+- RegionAliasesPage.tsx
 - useAnalytics.ts
-- vitest
-- @types/swagger-ui-express
-- redis
-- typescript
+- region-aliases.spec.ts
+- @opentelemetry/semantic-conventions
+- prom-client
+- @types/nodemailer
 - client.ts
-- upload-service.test.ts
+- DataFreshness.tsx
 - Forensic Audit Report
 - BRIEFING — 2026-08-11T00:56:32Z
 - BRIEFING — 2026-08-27T07:37:30Z
@@ -221,9 +221,9 @@
 - BRIEFING — 2026-08-27T13:34:30+07:00
 - BRIEFING — 2026-08-27T13:34:00+07:00
 - Reviewer & Adversarial Critic Report: Milestone 1 Security & Resilience Hardening
-- eslint-plugin-react
+- report-template-controller.ts
 - BRIEFING — 2026-08-10T18:28:15Z
-- labels.ts
+- middleware/auth.ts
 - Handoff Report: E2E Test Suite Adversarial Audit & Empirical Verification
 - scope-controller.ts
 - Survey Report: Requirement R1 (Streaming Export for Large Datasets)
@@ -313,7 +313,7 @@
 - Progress — teamwork_preview_auditor_e2e_1
 - teamwork_preview_challenger_m2_3/progress.md
 - teamwork_preview_reviewer_m2_3/progress.md
-- lib/auth.ts
+- report-template-handlers.ts
 - BRIEFING — 2026-08-10T18:28:12Z
 - BRIEFING — 2026-08-10T18:40:30Z
 - teamwork_preview_auditor_e2e_1/DISPATCH.md
@@ -372,7 +372,8 @@
 - graphify_skill.md
 - worker_m1_2/progress.md
 - 1. Observation
-- audit-service.ts
+- web/src/types/analytics.ts
+- upload-service.test.ts
 - Milestone 2 Review Handoff Report — Benchmark Script Code Reviewer 1
 - 4. 5-Component Handoff Report
 - 1. Observation
@@ -393,10 +394,10 @@
 - teamwork_preview_reviewer_e2e_r2_2/DISPATCH.md
 - teamwork_preview_reviewer_e2e_r2_2/progress.md
 - teamwork_preview_suborch_e2e/GATE_STATUS.md
-- saved-view-service.ts
+- format.ts
 - BRIEFING — 2026-08-12T00:33:15Z
 - BRIEFING — 2026-08-12T00:35:00Z
-- Release Process
+- request-context.ts
 - Handoff Report: Requirement R1 (Streaming Export for Large Datasets)
 - BRIEFING — 2026-08-12T00:34:42+07:00
 - BRIEFING — 2026-08-12T00:08:00Z
@@ -445,7 +446,7 @@
 - BRIEFING — 2026-08-12T00:32:30Z
 - BRIEFING — 2026-08-12T00:35:45Z
 - Handoff Report — Reviewer M1-2 (Iteration 2)
-- AlertBanner.tsx
+- Entity Definitions
 - benchmark-perf.ts
 - Handoff Report — Challenger M1-2 (Iteration 2)
 - Review & Handoff Report — Reviewer M1-1 (Iteration 2)
@@ -474,11 +475,11 @@
 - reviewer_m1_2_iter2/progress.md
 - worker_m2_1/DISPATCH.md
 - worker_m2_1/progress.md
-- TargetsPage.tsx
+- Workflow completion: scheduled reports, alert acknowledgement + notifications, saved-view sharing
 - buildOverview
 - AuditLogInspector.tsx
 - Project Completion & Handoff Report — Petakeu Phase 1 MVP
-- validators/report.ts
+- Table Definitions
 - auditor_m2_1/DISPATCH.md
 - auditor_m2_1/progress.md
 - challenger_m2_1/DISPATCH.md
@@ -493,56 +494,46 @@
 - teamwork_preview_victory_auditor_1/DISPATCH.md
 - worker_m2_2/DISPATCH.md
 - worker_m2_2/progress.md
-- periodDate
-- web/src/types/geo.ts
+- services/analytics-notes.test.ts
+- Baseline — ux-recommendations-rollout
 - r4-release-gate.test.mjs
 - AppError
-- server/src/types/approval.ts
+- dbPeriod
 - approval-controller.ts
 - BRIEFING — 2026-08-12T00:53:25Z
-- v1/index.ts
 - run-choropleth-load.mjs
 - Victory Audit Handoff Report — Petakeu Phase 1 MVP
 - Handoff Report — Benchmark Script ESLint Remediation (Milestone 2)
 - BRIEFING — 2026-08-27T07:42:00Z
 - UploadPage.tsx
 - security-contracts.spec.ts
-- report-service.ts
+- report-worker.ts
 - challenger_m2_3/DISPATCH.md
 - challenger_m2_3/progress.md
 - BRIEFING — 2026-08-27T07:34:00Z
-- ReportingNotePanel.tsx
+- 10. Phase 4 — Advanced GovTech & Analytics
 - @opentelemetry/instrumentation-express
-- geo-controller.ts
-- swagger-ui-express
+- Post-Migration
+- ReportQueueEventsLike
 - BRIEFING — 2026-08-27T07:36:30Z
-- 10. Rollback and restore evidence
-- pino-pretty
+- 12. Key Data Flows
+- eslint-plugin-react
 - BRIEFING — 2026-08-27T07:36:10Z
 - BRIEFING — 2026-08-27T07:32:00Z
 - Handoff Report: Milestone 3 Final Empirical Review & Challenge
-- dotenv
-- web/src/types/region.ts
+- eslint-config-prettier
+- Context (what exists today, with file paths)
 - Handoff Report: Monorepo Quality Gates & Milestone 3 Code Review
-- approvals.test.ts
-- @types/node-cron
+- Context (what exists today, with file paths)
 - assert-vitest-no-skips.mjs
 - assert-playwright-no-skips.mjs
 - 009_report_templates.sql
-- Appendix: Production Checklist
-- @types/swagger-jsdoc
 - msw
-- @typescript-eslint/eslint-plugin
 - vite
-- report-controller.ts
 - @testing-library/react
 - leaflet
 - lucide-react
-- exceljs
-- @types/node
 - @radix-ui/react-dropdown-menu
-- Security Checklist
-- cors
 - Handoff Report: Milestone 3 Preview Remediation & E2E Verification
 - BRIEFING — 2026-08-27T07:03:30Z
 - BRIEFING — 2026-08-27T14:05:00+07:00
@@ -557,7 +548,6 @@
 - Worker M1 Handoff Report: Security (CSP) & API Resilience (Timeout/Abort)
 - Project: Petakeu Release Hardening
 - Gate Status Log
-- 4. Component Library
 - Progress — Milestone 3 Forensic Audit
 - Progress Tracker — Petakeu Release Hardening
 - teamwork_preview_orchestrator_5/DISPATCH.md
@@ -580,17 +570,12 @@
 - teamwork_preview_worker_m3/DISPATCH.md
 - teamwork_preview_worker_m3_fix/DISPATCH.md
 - teamwork_preview_worker_m3_fix/progress.md
-- @aws-sdk/lib-storage
 - autoprefixer
-- multer
 - @opentelemetry/instrumentation-redis
-- ts-node-dev
-- @types/cors
-- ReportBuilderPage.tsx
-- 5. Key Screens Specification
+- ScheduledReportJobData
 - Progress Log — teamwork_preview_auditor_m3_final_1
 - Progress — teamwork_preview_challenger_m3_final_1
-- adr/README.md
+- AGENTS.md
 - teamwork_preview_auditor_m3_final_1/DISPATCH.md
 - teamwork_preview_challenger_m3_final_1/DISPATCH.md
 - teamwork_preview_challenger_m3_final_2/DISPATCH.md
@@ -600,18 +585,11 @@
 - teamwork_preview_reviewer_m3_final_2/DISPATCH.md
 - teamwork_preview_reviewer_m3_final_2/progress.md
 - eslint
-- morgan
-- @opentelemetry/instrumentation-pg
-- eslint-config-prettier
-- @types/express
 - @testing-library/jest-dom
-- @typescript-eslint/parser
 - @testing-library/user-event
 - typescript
 - vite
-- vitest
-- mv-refresh-cron.ts
-- region-scope-handlers.test.ts
+- analytics-handlers.test.ts
 - map-real-data.md
 - approvals.spec.ts
 - reporting-notes.spec.ts
@@ -621,49 +599,49 @@
 - AnalyticsPage.tsx
 
 ## God Nodes (most connected - your core abstractions)
-1. `getPgPool()` - 91 edges
-2. `vitest` - 57 edges
-3. `react` - 38 edges
-4. `cn()` - 37 edges
-5. `formatPeriod()` - 27 edges
-6. `getCached()` - 27 edges
-7. `requestParam()` - 25 edges
-8. `logger` - 25 edges
-9. `apiClient` - 24 edges
-10. `UploadPage()` - 24 edges
+1. `vitest` - 103 edges
+2. `getPgPool()` - 101 edges
+3. `react` - 54 edges
+4. `apiClient` - 30 edges
+5. `formatPeriod()` - 29 edges
+6. `cn()` - 28 edges
+7. `getCached()` - 27 edges
+8. `logger` - 27 edges
+9. `requestParam()` - 27 edges
+10. `UploadPage()` - 27 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `ReportsPage()` --indirect_call--> `job()`  [INFERRED]
-  apps/web/src/pages/ReportsPage.tsx → apps/web/src/hooks/__tests__/useReportJobs.test.ts
-- `UploadsTableProps` --references--> `UploadRecord`  [EXTRACTED]
-  apps/web/src/components/admin/UploadsTable.tsx → apps/web/src/types/upload.ts
-- `PeriodSelect()` --calls--> `formatPeriod()`  [EXTRACTED]
-  apps/web/src/components/dashboard/Topbar.tsx → apps/web/src/components/analytics/analytics-utils.ts
-- `selectUnseenRedAlerts()` --indirect_call--> `alert()`  [INFERRED]
-  apps/web/src/components/dashboard/AlertBanner.tsx → apps/web/src/components/dashboard/__tests__/AlertBanner.test.ts
-- `rejectLockedReportPeriod` --calls--> `assertFiscalPeriodUnlocked()`  [EXTRACTED]
-  apps/server/src/routes/v1/reports.ts → apps/server/src/services/approval-service.ts
+- `defaultLookup()` --calls--> `getPgPool()`  [EXTRACTED]
+  apps/server/src/services/approval-notification-service.ts → apps/server/src/db/postgres.ts
+- `createApp()` --indirect_call--> `requestContextMiddleware()`  [INFERRED]
+  apps/server/src/server.ts → apps/server/src/middleware/request-context.ts
+- `CommandPalette()` --indirect_call--> `item()`  [INFERRED]
+  apps/web/src/components/CommandPalette.tsx → apps/server/src/routes/v1/audit.test.ts
+- `createApp()` --indirect_call--> `errorHandler()`  [INFERRED]
+  apps/server/src/server.ts → apps/server/src/utils/error-handler.ts
+- `validated()` --indirect_call--> `validateUploadRow()`  [INFERRED]
+  apps/server/src/services/upload-service.test.ts → apps/server/src/services/upload-validation.ts
 
 ## Import Cycles
 - None detected.
 
-## Communities (618 total, 232 thin omitted)
+## Communities (596 total, 204 thin omitted)
 
 ### Community 0 - "E2E Test Suite Handoff & Review Report: Petakeu R1 & R2"
 Cohesion: 0.12
 Nodes (16): 1. Observation, 2. Logic Chain, 3. Caveats, 4. Conclusion & Findings, 5. Verified Claims & Coverage Gaps, 6. Verification Method, A. Dummy Facade Implementation in `apps/web/e2e/upload-warning.spec.ts`, B. Vacuous Conditional Assertions in `apps/web/e2e/health-readiness.spec.ts` (+8 more)
 
-### Community 1 - "report-worker.ts"
-Cohesion: 0.11
-Nodes (26): rankings, renderPdf(), rows, addMonths(), applyHeaderStyle(), decodeSafeLogo(), DEFAULT_REPORT_BRANDING, fetchReportData() (+18 more)
+### Community 1 - "upload-service.ts"
+Cohesion: 0.12
+Nodes (28): UploadDetailsResponse, uploadQueue, ACCEPTED_MIME_TYPES, aliasRow(), createRegionAlias(), currentMonthPeriod(), deactivateRegionAlias(), enqueueAlertsForPeriods() (+20 more)
 
 ### Community 2 - "web/.eslintrc.json"
 Cohesion: 0.06
 Nodes (33): jsx, env, browser, es2021, extends, error, eslint:recommended, import (+25 more)
 
 ### Community 3 - "cn"
-Cohesion: 0.08
-Nodes (36): AnalyticsSectionProps, MapModeToggle(), MapModeToggleProps, defaultOptions, PeriodSelector(), PeriodSelectorProps, getIcon(), LeftSidebar() (+28 more)
+Cohesion: 0.19
+Nodes (16): AnalyticsSectionProps, MapModeToggle(), MapModeToggleProps, Badge(), BadgeProps, badgeVariants, Card, CardContent (+8 more)
 
 ### Community 4 - "dependencies"
 Cohesion: 0.05
@@ -682,12 +660,12 @@ Cohesion: 0.06
 Nodes (33): eslint-import-resolver-typescript, description, devDependencies, eslint-import-resolver-typescript, tsx, turbo, @types/node, engines (+25 more)
 
 ### Community 9 - "data/analytics.ts"
-Cohesion: 0.10
-Nodes (43): addPeriodMonths(), amountFor(), basisParam(), buildAnalyticsOverview(), buildAnalyticsRankings(), buildMonthlyTrend(), buildOutliers(), buildProvinceComparison() (+35 more)
+Cohesion: 0.11
+Nodes (41): addPeriodMonths(), amountFor(), basisParam(), buildAnalyticsOverview(), buildAnalyticsRankings(), buildMonthlyTrend(), buildOutliers(), buildProvinceComparison() (+33 more)
 
 ### Community 10 - "tasks"
 Cohesion: 0.10
-Nodes (21): ^build, coverage/**, dist/**, ^test, ^typecheck, dependsOn, outputs, cache (+13 more)
+Nodes (21): ^build, coverage/**, ^test, ^typecheck, dependsOn, outputs, cache, persistent (+13 more)
 
 ### Community 11 - "Handoff Report: Milestone 3.2 — Empirical Challenge of User Journey Interactions"
 Cohesion: 0.11
@@ -695,31 +673,31 @@ Nodes (18): 1.1 Empirical Test Execution Overview, 1.2 Evaluation of the 4 Manda
 
 ### Community 12 - "handlers.ts"
 Cohesion: 0.04
-Nodes (61): getReportingNote(), adaptRequest(), adaptResolver(), alertsStore, approvalsStore, canSeeReportJob(), computeFileHash(), forbiddenUnlessAdmin() (+53 more)
+Nodes (71): getReportingNote(), adaptRequest(), adaptResolver(), alertsStore, aliasConflict(), aliasesStore, approvalsStore, canSeeReportJob() (+63 more)
 
 ### Community 13 - "upload-controller.ts"
-Cohesion: 0.15
-Nodes (22): getRegionSummary, listRegions, regionController, actorId(), bodyObject(), cancelUpload, confirmUpload, createRegionAlias (+14 more)
+Cohesion: 0.18
+Nodes (20): getRegionSummary, listRegions, actorId(), bodyObject(), cancelUpload, confirmUpload, createRegionAlias, deleteRegionAlias (+12 more)
 
 ### Community 14 - "BRIEFING — 2026-08-11T01:03:30Z"
 Cohesion: 0.18
 Nodes (10): Artifact Index, Attack Surface, BRIEFING — 2026-08-11T01:03:30Z, Current Parent, 🔒 Key Constraints, Key Decisions Made, Mission, 🔒 My Identity (+2 more)
 
-### Community 15 - "redis.ts"
-Cohesion: 0.08
-Nodes (46): mockQuery, mockRedisConnect, mockRedisDel, mockRedisGet, mockRedisKeys, mockRedisOn, mockRedisSetEx, loadEnv() (+38 more)
+### Community 15 - "vitest"
+Cohesion: 0.05
+Nodes (55): mockQuery, mockRedisConnect, mockRedisDel, mockRedisGet, mockRedisKeys, mockRedisOn, mockRedisSetEx, mockRedisGet (+47 more)
 
 ### Community 16 - "Milestone 2 Review Report: Backend Pipelines, Streaming & Security"
 Cohesion: 0.18
 Nodes (10): 1. Observation, 2. Logic Chain, 3. Caveats, 4. Conclusion, 5. Verification Method, Materialized View Synchronization & Cache Invalidation (`mv-refresh-cron.ts`, `geo-service.ts`, `redis.ts`), Milestone 2 Review Report: Backend Pipelines, Streaming & Security, RBAC Protection (`auth.ts`, `uploads.ts`, `reports.ts`) (+2 more)
 
 ### Community 17 - "scheduled-report-cron.ts"
-Cohesion: 0.09
-Nodes (23): defaultEmailQueue(), defaultEmailWorker(), defaultGenerationQueue(), defaultQueueEvents(), enqueueEmailForCompletedReport(), processScheduledReportEmail(), redisConnection(), registerScheduledReportSchedules() (+15 more)
+Cohesion: 0.12
+Nodes (19): defaultEmailQueue(), defaultEmailWorker(), defaultGenerationQueue(), defaultQueueEvents(), enqueueEmailForCompletedReport(), processScheduledReportEmail(), redisConnection(), registerScheduledReportSchedules() (+11 more)
 
 ### Community 18 - "App.tsx"
 Cohesion: 0.06
-Nodes (40): AboutPage, AnalyticsPage, App(), ApprovalsPage, RouteGate(), RouteGateProps, TargetsPage, UploadPage (+32 more)
+Nodes (36): AboutPage, App(), ApprovalsPage, RouteGate(), RouteGateProps, UploadPage, CommandPalette(), CommandPaletteProps (+28 more)
 
 ### Community 19 - "compilerOptions"
 Cohesion: 0.11
@@ -729,41 +707,41 @@ Nodes (17): apps/server/src/*, apps/web/src/*, node, compilerOptions, baseUrl, e
 Cohesion: 0.12
 Nodes (16): msw, workerDirectory, name, private, scripts, build, dev, format (+8 more)
 
-### Community 21 - "ReportingMatrixTable.tsx"
-Cohesion: 0.08
-Nodes (33): cellFor(), MatrixRow, MatrixSortKey, REPORTING_MATRIX_PAGE_SIZE, ReportingMatrixTable(), SelectedReportingCell, STATUS_RANK, StatusCell() (+25 more)
+### Community 21 - "ReportBuilderPage.tsx"
+Cohesion: 0.15
+Nodes (19): ReportBuilderPage, input, template, REPORT_TEMPLATES_QUERY_KEY, useReportTemplate(), useReportTemplateMutations(), useReportTemplates(), AVAILABLE_SECTIONS (+11 more)
 
 ### Community 22 - "Review and Adversarial Assessment: Milestone 3 — Frontend Alignments & E2E Browser Verification"
 Cohesion: 0.11
 Nodes (17): 1.1 Web Unit Test Execution (`pnpm --filter @petakeu/web test`), 1.2 Playwright E2E Suite Execution (`pnpm --filter @petakeu/web test:e2e`), 1.3 Self-Testing Mock Logic in `upload-warning.spec.ts`, 1.4 Server Unit Test Timeout (`pnpm --filter @petakeu/server test`), 1. Observation, 2. Logic Chain, 3. Findings, 4. Verified vs Unverified Claims (+9 more)
 
 ### Community 23 - "dependencies"
-Cohesion: 0.22
-Nodes (9): dependencies, @aws-sdk/client-s3, @opentelemetry/semantic-conventions, pino-http, prom-client, @aws-sdk/client-s3, @opentelemetry/semantic-conventions, pino-http (+1 more)
+Cohesion: 0.05
+Nodes (37): dependencies, @aws-sdk/client-s3, @aws-sdk/lib-storage, @aws-sdk/s3-request-presigner, cors, dotenv, exceljs, morgan (+29 more)
 
 ### Community 24 - "scenarios.ts"
 Cohesion: 0.12
-Nodes (15): resetTargetsStore(), allRegions, applySpike(), baseSeries, buildRecords(), createScenario(), getPaymentsByPeriod(), PaymentRecord (+7 more)
+Nodes (17): getRegionGeometry(), provinceRegions, regencyRegions, RegionGeoFeature, regionGeometries, regions, allRegions, applySpike() (+9 more)
 
-### Community 25 - "upload-worker.ts"
-Cohesion: 0.08
-Nodes (31): cellText(), directPersistBlockingFindings(), DirectPersistError, DirectPersistPayment, EXPECTED_HEADERS, findingToError(), isFuturePeriod(), LOCKED_PERIOD (+23 more)
+### Community 25 - "getPgPool"
+Cohesion: 0.06
+Nodes (59): getPgPool(), instrumentQuery(), invalidateCacheByPrefix(), currentMonthPeriod(), enqueueLatestAlertEvaluation(), latestAlertPeriod(), runMvRefreshTick(), cellText() (+51 more)
 
-### Community 26 - "MapDashboard.tsx"
-Cohesion: 0.10
-Nodes (25): apiClient, ReportsPage, useChoropleth(), useFiscalRanking(), useLeague(), useRegionRiskDetail(), useSurplusDeficit(), useWatchlist() (+17 more)
+### Community 26 - "Phase 3: Frontend Switchover (Week 4-5)"
+Cohesion: 0.40
+Nodes (5): 3.1 Update Environment Configuration, 3.2 Update API Client for Authentication, 3.3 Add Authentication Context, 3.4 Update Protected Routes, Phase 3: Frontend Switchover (Week 4-5)
 
 ### Community 27 - "scripts"
-Cohesion: 0.22
-Nodes (9): scripts, build, dev, lint, migrate, seed:regions, start, test (+1 more)
+Cohesion: 0.14
+Nodes (13): name, private, scripts, build, dev, lint, migrate, seed:regions (+5 more)
 
 ### Community 28 - "devDependencies"
-Cohesion: 0.15
-Nodes (13): devDependencies, eslint, eslint-config-prettier, eslint-plugin-import, @types/geojson, @types/nodemailer, @types/pdfkit, eslint (+5 more)
+Cohesion: 0.04
+Nodes (45): devDependencies, eslint, eslint-config-prettier, eslint-plugin-import, pino-pretty, ts-node, ts-node-dev, @types/cors (+37 more)
 
-### Community 29 - "getPgPool"
-Cohesion: 0.09
-Nodes (47): getPgPool(), UploadDetailsResponse, isUploadVisible(), scopeFilterSql(), ACCEPTED_MIME_TYPES, aliasRow(), cancelUpload(), confirmUpload() (+39 more)
+### Community 29 - "ReportingMatrixTable.tsx"
+Cohesion: 0.07
+Nodes (39): cellFor(), MatrixRow, MatrixSortKey, REPORTING_MATRIX_PAGE_SIZE, ReportingMatrixTable(), SelectedReportingCell, STATUS_RANK, StatusCell() (+31 more)
 
 ### Community 30 - "Analysis: Milestone M2 — Comprehensive Readiness Health Checks (`GET /healthz`)"
 Cohesion: 0.09
@@ -786,8 +764,12 @@ Cohesion: 0.13
 Nodes (14): 1. Observation, 2. Logic Chain, 3. Caveats, 4. Conclusion, 5. Verification Method, Backend Integration Tests & Docker Services Investigation Report, Docker Compose Architecture & Current State, Migrations, Seeding & Clean Teardowns (+6 more)
 
 ### Community 35 - "scheduled-report-service.ts"
-Cohesion: 0.14
-Nodes (22): emailConfig, CalendarParts, defaultDatabase(), defaultQueue(), enqueueScheduledReport(), EnqueueScheduledReportResult, getCalendarParts(), getIsoWeek() (+14 more)
+Cohesion: 0.15
+Nodes (22): CalendarParts, defaultDatabase(), defaultQueue(), enqueueScheduledReport(), EnqueueScheduledReportResult, getCalendarParts(), getIsoWeek(), getScheduledReport() (+14 more)
+
+### Community 36 - "useFocusTrap.ts"
+Cohesion: 0.11
+Nodes (19): deleteMutate, views, ConfirmDialog(), ConfirmDialogPanel(), ConfirmDialogProps, Trap(), TrapProps, activateTrap() (+11 more)
 
 ### Community 37 - "BRIEFING — 2026-08-11T01:03:14Z"
 Cohesion: 0.17
@@ -802,8 +784,8 @@ Cohesion: 0.18
 Nodes (10): Artifact Index, BRIEFING — 2026-08-11T01:03:30Z, Current Parent, 🔒 Key Constraints, Key Decisions Made, Loaded Skills, Mission, 🔒 My Identity (+2 more)
 
 ### Community 40 - "R4 Staging Release Verification Runbook"
-Cohesion: 0.10
-Nodes (20): 11. Go/no-go decision and evidence index, 1. Set release variables, 2. Capture backup and release evidence before deployment, 3. Deploy the candidate with confirmation disabled, 4. Verify migrations and schema from PostgreSQL, 5. Health, readiness, Redis, BullMQ, and MinIO, 6. Baseline live suites (`UPLOAD_REQUIRE_CONFIRMATION=false`), 7. Performance gate (+12 more)
+Cohesion: 0.08
+Nodes (25): 10. Rollback and restore evidence, 11. Go/no-go decision and evidence index, 1. Set release variables, 2. Capture backup and release evidence before deployment, 3. Deploy the candidate with confirmation disabled, 4. Verify migrations and schema from PostgreSQL, 5. Health, readiness, Redis, BullMQ, and MinIO, 6. Baseline live suites (`UPLOAD_REQUIRE_CONFIRMATION=false`) (+17 more)
 
 ### Community 41 - "verify-r4-staging.mjs"
 Cohesion: 0.23
@@ -821,9 +803,9 @@ Nodes (16): 1.1 HTML Entry Point & External Asset Audit (`apps/web/index.html`),
 Cohesion: 0.07
 Nodes (27): 1. Executive Summary, 2.1 Workspace Configuration, 2.2 Root Scripts & Workflow Commands, 2.3 Code Layout, Linting & Type Checking Rules, 2. Monorepo Structure & Build Environment, 3.1 Vitest Unit & Integration Setup, 3.2 Key Server Test Suites, 3.3 Database & Redis Test Mocking Strategy (+19 more)
 
-### Community 45 - "saved-view-controller.ts"
-Cohesion: 0.13
-Nodes (20): create, list, remove, savedViewController, userSub(), validationError(), savedViewRouter, as() (+12 more)
+### Community 45 - "saved-view-service.ts"
+Cohesion: 0.08
+Nodes (34): create, list, remove, savedViewController, userSub(), validationError(), savedViewRouter, as() (+26 more)
 
 ### Community 46 - "Technical Survey & Architectural Analysis: Extended PDF & Excel Report Generation"
 Cohesion: 0.08
@@ -849,37 +831,61 @@ Nodes (33): AmountBasis, RankingCriterion, addMonths(), amountBasisSchema, Analy
 Cohesion: 0.08
 Nodes (37): buildOverviewCacheKey(), getOverview(), MatrixDetailRow, MatrixRow, RankingRow, RegionalAggregateRow, ReportingNoteRow, TargetRow (+29 more)
 
-### Community 53 - "logger.ts"
-Cohesion: 0.11
-Nodes (22): boundedString(), deriveContext(), Express, firstString(), getRequestField(), getRequestId(), getRequestLogContext(), normalizeRequestId() (+14 more)
+### Community 53 - "audit-service.ts"
+Cohesion: 0.08
+Nodes (30): AUDIT_EXPORT_HEADERS, CELL_TRUNCATION_MARKER, clampCellText(), clientIp(), EXCEL_MAX_CELL_CHARS, exportAuditLogsXlsx, ExportOutcome, listAuditLogs (+22 more)
 
 ### Community 54 - "Handoff Report: E2E Test Suite Audit — Redis Caching & Extended Reports"
 Cohesion: 0.15
 Nodes (12): 1. Observation, 2. Logic Chain, 3. Review Summary Report, 4. Caveats, 5. Conclusion, 6. Verification Method, Coverage Gaps, Findings (+4 more)
 
-### Community 55 - "storage-service.ts"
-Cohesion: 0.16
-Nodes (19): createS3Client(), ensureBucket(), getPresignClient(), getPresignedDownloadUrl(), getS3Client(), uploadStreamToS3(), uploadToS3(), MockPgPool (+11 more)
+### Community 55 - "src/index.ts"
+Cohesion: 0.08
+Nodes (33): main(), getMigrationFiles(), MIGRATIONS_DIR, runMigrations(), getPresignedDownloadUrl(), uploadStreamToS3(), uploadToS3(), env (+25 more)
 
 ### Community 59 - "run-isolated-integration.mjs"
 Cohesion: 0.31
 Nodes (7): commandLabel(), compose(), composeFile, composePort(), evidenceDir, rootDir, runCommand()
 
-### Community 60 - "web/src/types/analytics.ts"
-Cohesion: 0.10
-Nodes (35): formatAmount(), formatAmountCompact(), formatNumber(), formatPercent(), formatPeriod(), idrFormatter, numberFormatter, percentWidth() (+27 more)
+### Community 60 - "MapRoute.tsx"
+Cohesion: 0.07
+Nodes (36): buildLegendRanges(), classIndexFor(), ClassLegend, ClassRange, jenksBreaks(), sortedFinite(), DEFAULT_DARK_TILES, DEFAULT_LIGHT_TILES (+28 more)
+
+### Community 62 - "approval-notification-service.ts"
+Cohesion: 0.12
+Nodes (24): call(), ApprovalNotificationLookup, ApprovalNotificationLookupResult, ApprovalNotifier, ComposedMessage, composeMessage(), createApprovalNotifier(), defaultLookup() (+16 more)
+
+### Community 65 - "RegionScopesPage.tsx"
+Cohesion: 0.09
+Nodes (23): apiClient, ApiHttpError, ApiTimeoutError, RegionScopesPage, ME_QUERY_KEY, REGION_SCOPES_QUERY_KEY, useRegionScopes(), useReplaceRegionScopes() (+15 more)
 
 ### Community 66 - "approval-service.ts"
-Cohesion: 0.16
-Nodes (32): registerTarget(), appendTransition(), ApprovalRow, approveWorkflow(), assertFiscalPeriodUnlocked(), assertPeriodUnlockedWithClient(), assertWorkflowPeriodUnlocked(), findLockedPeriods() (+24 more)
+Cohesion: 0.10
+Nodes (43): Role, appendTransition(), ApprovalRow, approveWorkflow(), assertPeriodUnlockedWithClient(), assertWorkflowPeriodUnlocked(), fromDatabasePeriod(), getWorkflow() (+35 more)
+
+### Community 67 - "ApprovalsPage.tsx"
+Cohesion: 0.07
+Nodes (42): formatPeriod(), PeriodSelect(), PeriodSelectProps, ROLE_LABELS, roleLabel(), Topbar(), QueryLike, QueryState() (+34 more)
+
+### Community 68 - "ReviewRowEditor.tsx"
+Cohesion: 0.11
+Nodes (29): Button, ButtonProps, buttonVariants, downloadCsv(), InvalidRowsTable(), InvalidRowsTableProps, ReviewRowCards(), EditableField (+21 more)
+
+### Community 69 - "report-template-service.ts"
+Cohesion: 0.11
+Nodes (32): as(), body, send(), template, createReportTemplate(), DEFAULT_REPORT_TEMPLATE_BRANDING, deleteReportTemplate(), duplicateError() (+24 more)
 
 ### Community 70 - "scope-service.ts"
-Cohesion: 0.11
-Nodes (30): assertUploadRegionsInScope(), assignedRegions(), cacheKey(), db(), expandScope(), getRegionScopes(), getUserScope(), invalidateUserScope() (+22 more)
+Cohesion: 0.14
+Nodes (22): logAudit(), assignedRegions(), db(), expandScope(), getRegionScopes(), invalidateUserScope(), listRegionScopes(), loadScopeRows() (+14 more)
 
 ### Community 71 - "BRIEFING — 2026-08-27T07:20:00Z"
 Cohesion: 0.17
 Nodes (11): Artifact Index, Attack Surface, Audit Progress, Audit Scope, BRIEFING — 2026-08-27T07:20:00Z, Current Parent, 🔒 Key Constraints, Key Decisions Made (+3 more)
+
+### Community 73 - "5. Functional Requirements"
+Cohesion: 0.13
+Nodes (15): 5.1 Data Import Module, 5.2 Region Master Module, 5.3 Dashboard & Visualization Module, 5.4 Ranking Engine Module, 5.5 Missing Data Analysis Module, 5.6 Reporting Matrix Module, 5.7 Export Engine, 5. Functional Requirements (+7 more)
 
 ### Community 75 - "Implementation Plan Report: Milestone 1 — Streaming Export for Large Datasets"
 Cohesion: 0.12
@@ -890,8 +896,8 @@ Cohesion: 0.04
 Nodes (45): Audit Logging, Audited Events, Authentication, Authentication & Authorization, Authorization (RBAC), Compliance, Contacts, Container Scanning (+37 more)
 
 ### Community 77 - "UI/UX Design System - Petakeu Dashboard"
-Cohesion: 0.05
-Nodes (42): Accessibility, Animated Cards (`AnimatedCard`), Animation Guidelines, Best Practices, Border Radius, Breakpoints, Bundle Size, Canvas & Surfaces (+34 more)
+Cohesion: 0.04
+Nodes (45): Accessibility, Animation Guidelines, Best Practices, Border Radius, Breakpoints, Bundle Size, Canvas & Surfaces, Cards (+37 more)
 
 ### Community 78 - "Migration & Upgrade Guide"
 Cohesion: 0.05
@@ -905,9 +911,13 @@ Nodes (11): Active Timers, Artifact Index, BRIEFING — 2026-08-27T13:17:18+07:0
 Cohesion: 0.15
 Nodes (12): 1.1 Playwright E2E Setup & Test Suites (`apps/web/e2e/`), 1.2 Prerequisites for Running E2E Tests, 1.3 Quality Gate Execution Results, 1.4 Detailed Root Cause Analysis of E2E Failures in Default Environment, 1. Observation, 2. Logic Chain, 3. Caveats, 4. Conclusion (+4 more)
 
-### Community 87 - "MapPage.tsx"
-Cohesion: 0.07
-Nodes (33): formatIDR(), InfoCard(), InfoCardProps, LegendCard(), LegendCardProps, LegendItem, TOAST_CONFIG, ToastContainer() (+25 more)
+### Community 82 - "buildRankingQuery"
+Cohesion: 0.27
+Nodes (11): amountExpression(), buildMatrixQuery(), buildProvinceFilter(), buildRankingQuery(), buildRegionalAggregateQuery(), buildTrendQuery(), getRankings(), getReportingMatrix() (+3 more)
+
+### Community 87 - "lib/auth.ts"
+Cohesion: 0.09
+Nodes (29): CHECK_NAMES, CHECK_STATUS_LABELS, describeSystemHealth(), DOT_CLASSES, SYSTEM_STATUS_LABELS, SystemStatus(), SystemStatusProps, config (+21 more)
 
 ### Community 88 - "Feature 5 Technical Analysis Report: Explicit Cache Invalidation Hooks"
 Cohesion: 0.13
@@ -922,32 +932,32 @@ Cohesion: 0.15
 Nodes (12): 1. Manual Inspection of Code References, 1. Observation, 2. Logic Chain, 2. Unit Testing, 3. Caveats, 3. Metric Verification, 4. Conclusion, 5. Verification Method (+4 more)
 
 ### Community 91 - "Product Requirements Document (PRD) — Petakeu"
-Cohesion: 0.06
-Nodes (32): 1. Fiscal Analysts (BPKAD / Kemendagri), 1. Overview, 2. Problem Statement, 2. Provincial Government Operators, 3. Target Users, 4. Goals & Success Metrics, 5.1 Data Import Module, 5.2 Region Master Module (+24 more)
+Cohesion: 0.12
+Nodes (17): 1. Fiscal Analysts (BPKAD / Kemendagri), 1. Overview, 2. Problem Statement, 2. Provincial Government Operators, 3. Target Users, 4. Goals & Success Metrics, 6.1 Performance Requirements, 6.2 Security & Authentication (+9 more)
 
 ### Community 98 - "server.ts"
-Cohesion: 0.14
-Nodes (29): options, setupSwagger(), swaggerSpec, getReportQueue(), getUploadQueue(), registerRoutes(), createApp(), env (+21 more)
+Cohesion: 0.08
+Nodes (44): options, setupSwagger(), swaggerSpec, getFreshness, getHealth, PublicComponentHealth, PublicHealthResult, withoutDetails() (+36 more)
 
 ### Community 102 - "MSW to Backend Migration Guide"
-Cohesion: 0.05
-Nodes (37): 1.1 Provision Production Database, 1.2 Run Migrations, 1.3 Provision Redis, 1.4 Provision Object Storage, 1.5 Configure Infrastructure Secrets, 2.1 Replace In-Memory Stores with Database, 2.2 Implement Authentication Middleware, 2.3 Implement Background Workers (+29 more)
+Cohesion: 0.07
+Nodes (28): 1.1 Provision Production Database, 1.2 Run Migrations, 1.3 Provision Redis, 1.4 Provision Object Storage, 1.5 Configure Infrastructure Secrets, 2.1 Replace In-Memory Stores with Database, 2.2 Implement Authentication Middleware, 2.3 Implement Background Workers (+20 more)
 
 ### Community 103 - "Error Handling & Observability Documentation"
 Cohesion: 0.05
 Nodes (36): Alert Notification Channels, Alerting Rules, API Health Endpoints, API Metrics (RED Method), AppError (Custom), Application Error Classes, Business Metrics, Common Incident Runbooks (+28 more)
 
 ### Community 104 - "CI/CD Pipeline Documentation"
-Cohesion: 0.07
-Nodes (27): Branch Protection Rules, Branch Strategy, CD Pipeline (Deployment), CI/CD Metrics to Track, CI/CD Pipeline Documentation, CI Pipeline (GitHub Actions), Common CI Failures, Debugging Failed Runs (+19 more)
+Cohesion: 0.06
+Nodes (31): Branch Protection Rules, Branch Strategy, CD Pipeline (Deployment), CI/CD Metrics to Track, CI/CD Pipeline Documentation, CI Pipeline (GitHub Actions), Common CI Failures, Debugging Failed Runs (+23 more)
 
 ### Community 105 - "hasMockRole"
-Cohesion: 0.20
-Nodes (22): approvalHandlers, findWorkflow(), forbidden(), handleConfirmUpload(), handleDeleteReportingNote(), handleDeleteSavedView(), handleGetApproval(), handleGetRecentAlerts() (+14 more)
+Cohesion: 0.16
+Nodes (24): deleteReportingNote(), upsertReportingNote(), approvalHandlers, findWorkflow(), forbidden(), handleConfirmUpload(), handleDeleteReportingNote(), handleDeleteSavedView() (+16 more)
 
 ### Community 106 - "upload-pipeline.integration.test.ts"
-Cohesion: 0.11
-Nodes (36): main(), getMigrationFiles(), MIGRATIONS_DIR, runMigrations(), instrumentQuery(), shutdownPg(), shutdownRedis(), env (+28 more)
+Cohesion: 0.14
+Nodes (30): createS3Client(), ensureBucket(), getPresignClient(), getS3Client(), shutdownPg(), shutdownRedis(), EnqueueReportResponse, ReportDetailsResponse (+22 more)
 
 ### Community 107 - "Development dengan Mock Service Worker (MSW)"
 Cohesion: 0.08
@@ -962,16 +972,16 @@ Cohesion: 0.08
 Nodes (24): For /graphify add and --watch, For /graphify query, For the commit hook and native CLAUDE.md integration, For --update and --cluster-only, /graphify, Honesty Rules, Interpreter guard for subcommands, Part A - Structural extraction for code files (+16 more)
 
 ### Community 110 - "Petakeu System Architecture"
-Cohesion: 0.06
-Nodes (31): 10. Authentication & Authorization, 11. Deployment, 12. Key Data Flows, 1. System Overview, 2. Architecture Diagram, 3. Frontend Architecture, 4. Backend Architecture, 5. Database Layer (+23 more)
+Cohesion: 0.07
+Nodes (29): 10. Authentication & Authorization, 11. Deployment, 1. System Overview, 2. Architecture Diagram, 3. Frontend Architecture, 4. Backend Architecture, 5. Database Layer, 6. Background Jobs & Worker Queue (+21 more)
 
 ### Community 111 - "Testing Strategy Documentation"
 Cohesion: 0.11
 Nodes (18): Adding New Tests, CI/CD Integration, Common Issues, Coverage Requirements, Current Verification Snapshot (2026-08-12), Database Seeding for Tests, Debug Commands, Debugging Tests (+10 more)
 
-### Community 112 - "Table Definitions"
-Cohesion: 0.06
-Nodes (34): 1. `regions` - Administrative Boundaries, 2. `payments` - Payment Records, 3. `uploads` - File Upload Tracking, 3a. `region_aliases` - Canonical Import Aliases, 4. `report_jobs` - Report Generation Jobs, 5. `audit_logs` - Immutable Request Audit Trail, 6. `revenue_targets` - Monthly Analytics Targets, 7. `approval_workflows` and `approval_workflow_events` (+26 more)
+### Community 112 - "Database Schema Documentation"
+Cohesion: 0.11
+Nodes (19): Applied Migrations, Backup & Recovery, Choropleth Data (using Materialized View), Common Queries, Data Dictionary, Database Schema Documentation, Entity Relationship Diagram, Future Migrations (+11 more)
 
 ### Community 113 - "new-feature.md"
 Cohesion: 0.08
@@ -981,13 +991,13 @@ Nodes (23): 1) FiscalView Jatim — Dashboard Keuangan Daerah, 3) RankFin — Ga
 Cohesion: 0.07
 Nodes (26): env, es2021, node, extends, typescript, error, eslint:recommended, import (+18 more)
 
-### Community 115 - "Entity Definitions"
-Cohesion: 0.06
-Nodes (31): 10. Audit Log, 11. Region Scope, 12. Reporting-Matrix Note, 13. Saved View, 14. Fiscal Alert Event, 1. Region, 2. Payment, 3. Upload (+23 more)
+### Community 115 - "Request/Response Types"
+Cohesion: 0.12
+Nodes (16): Analytics API, API Data Contracts, Conceptual Data Model, Data Flow Summary, Data Model Documentation, Fiscal API (Extended), Geography API, Governance API (+8 more)
 
 ### Community 116 - "UI/UX Design Specification — Petakeu Dashboard"
-Cohesion: 0.08
-Nodes (25): 10.1 Key UI Utility Helper (`cn` Pattern), 10.2 Recommended Component Directory Structure, 10. Implementation Guide for Developers, 1. Design Philosophy & Principles, 2.1 Primary & Accent Colors, 2.2 Canvas & Surfaces, 2.3 Semantic Colors, 2.4 Neutral Palette (+17 more)
+Cohesion: 0.04
+Nodes (45): 10.1 Key UI Utility Helper (`cn` Pattern), 10.2 Recommended Component Directory Structure, 10. Implementation Guide for Developers, 1. Design Philosophy & Principles, 2.1 Primary & Accent Colors, 2.2 Canvas & Surfaces, 2.3 Semantic Colors, 2.4 Neutral Palette (+37 more)
 
 ### Community 117 - "Orchestrator Soft Handoff: Petakeu Release Hardening"
 Cohesion: 0.17
@@ -1046,8 +1056,8 @@ Cohesion: 0.15
 Nodes (12): Development (Local), Development (with Docker), Docker Compose Development (`docker-compose.dev.yml`), Environment Variables Reference, Production, Production Checklist, Quick Setup, Server (`apps/server`) (+4 more)
 
 ### Community 131 - "Petakeu Product & Technical Roadmap"
-Cohesion: 0.08
-Nodes (24): 10. Phase 4 — Advanced GovTech & Analytics, 11. Phase 5 — Platform Scale & Operational Maturity, 1. Project Status Summary, 2. Phase 1 — MVP (Current Phase), 3. Phase 2 — Analytics & Insights, 4.1 — High-Fidelity Visual Reporting & Template Engine, 4.2 — Enterprise SSO & Region Delegation, 4.3 — Power-User Navigation & UX Polish (+16 more)
+Cohesion: 0.11
+Nodes (19): 11. Phase 5 — Platform Scale & Operational Maturity, 1. Project Status Summary, 2. Phase 1 — MVP (Current Phase), 3. Phase 2 — Analytics & Insights, 4. Phase 3 — Enterprise Features, 5.1 — Vector Tiles & Spatial Optimization, 5.2 — Standalone Worker Container Scaling, 5.3 — Centralized Observability & Incident Response (+11 more)
 
 ### Community 132 - "ADR-001: Use MSW for Frontend Development"
 Cohesion: 0.12
@@ -1089,9 +1099,9 @@ Nodes (9): compilerOptions, composite, module, moduleResolution, outDir, extends
 Cohesion: 0.22
 Nodes (8): graphify reference: extra exports and benchmark, Step 6b - Wiki (only if --wiki flag), Step 7 - Neo4j export (only if --neo4j or --neo4j-push flag), Step 7a - FalkorDB export (only if --falkordb or --falkordb-push flag), Step 7b - SVG export (only if --svg flag), Step 7c - GraphML export (only if --graphml flag), Step 7d - MCP server (only if --mcp flag), Step 8 - Token reduction benchmark (only if total_words > 5000)
 
-### Community 142 - "fiscal-controller.ts"
-Cohesion: 0.18
-Nodes (11): fiscalController, getRanking, getSurplusDeficit, Handler, { ranking, surplus }, rankQuery, TestUser, getChoropleth (+3 more)
+### Community 142 - "v1/index.ts"
+Cohesion: 0.06
+Nodes (34): fiscalController, getRanking, getSurplusDeficit, Handler, { ranking, surplus }, rankQuery, TestUser, geoController (+26 more)
 
 ### Community 143 - "BRIEFING — 2026-08-11T01:01:44+07:00"
 Cohesion: 0.17
@@ -1117,9 +1127,9 @@ Nodes (11): 1.1 Direct Observations & Evidence, 1. Observation, 2. Logic Chain, 
 Cohesion: 0.16
 Nodes (21): allowedSuites, apiBaseUrl(), commandsFor(), countStatuses(), ensureEvidenceDirectory(), main(), missingEnvironment(), period (+13 more)
 
-### Community 149 - "server/package.json"
-Cohesion: 0.40
-Nodes (4): name, private, type, version
+### Community 149 - "adr/README.md"
+Cohesion: 0.21
+Nodes (5): ADR Index, ADR Template, Architecture Decision Records (ADRs), Creating a New ADR, Guidelines
 
 ### Community 150 - "BRIEFING — 2026-08-11T01:02:00Z"
 Cohesion: 0.17
@@ -1130,8 +1140,8 @@ Cohesion: 0.17
 Nodes (11): Active Timers, Artifact Index, BRIEFING — 2026-08-11T00:54:17Z, Current Parent, 🔒 Key Constraints, Key Decisions Made, Mission, 🔒 My Identity (+3 more)
 
 ### Community 152 - "Production Deployment Guide"
-Cohesion: 0.07
-Nodes (28): Architecture Overview, Automated Backups, Backup & Disaster Recovery, Common Issues, Database Scaling, Debug Commands, Docker Compose, External Dependencies (+20 more)
+Cohesion: 0.06
+Nodes (36): 1. Prepare Environment Files, 2. Required Production Variables, 3. Generate Secure Secrets, Appendix: Production Checklist, Architecture Overview, Automated Backups, Backup & Disaster Recovery, Common Issues (+28 more)
 
 ### Community 153 - "graphify reference: add a URL and watch a folder"
 Cohesion: 0.50
@@ -1162,16 +1172,16 @@ Cohesion: 0.17
 Nodes (11): Active Timers, Artifact Index, BRIEFING — 2026-08-11T01:01:45Z, Current Parent, 🔒 Key Constraints, Key Decisions Made, Mission, 🔒 My Identity (+3 more)
 
 ### Community 160 - "scheduled-report.ts"
-Cohesion: 0.26
-Nodes (11): AlertConfig, EnvConfig, isValidTimeZone(), parsePort(), parseScheduledReportConfig(), readSchedule(), readTrimmed(), ScheduledReportCadence (+3 more)
+Cohesion: 0.38
+Nodes (9): parseApprovalNotificationConfig(), isValidTimeZone(), parsePort(), parseScheduledReportConfig(), readSchedule(), readTrimmed(), ScheduledReportCadence, ScheduledReportSchedule (+1 more)
 
-### Community 161 - "Environment Setup"
+### Community 161 - "Scaling Guidelines"
 Cohesion: 0.50
-Nodes (4): 1. Prepare Environment Files, 2. Required Production Variables, 3. Generate Secure Secrets, Environment Setup
+Nodes (4): Database Scaling, Horizontal Scaling (API), Redis Scaling, Scaling Guidelines
 
-### Community 162 - "AdminDashboard.tsx"
-Cohesion: 0.10
-Nodes (26): currencyFormatter, ReportJobsList(), ReportJobsListProps, UploadForm(), UploadFormProps, UploadsTable(), UploadsTableProps, job() (+18 more)
+### Community 162 - "ReportsPage.tsx"
+Cohesion: 0.08
+Nodes (32): ReportsPage, TOAST_CONFIG, ToastContainer(), ToastContainerProps, ToastKind, ToastMessage, job(), useChoropleth() (+24 more)
 
 ### Community 163 - "Database Migration"
 Cohesion: 0.50
@@ -1185,13 +1195,13 @@ Nodes (11): Artifact Index, BRIEFING — 2026-08-27T06:31:00Z, Change Tracker, C
 Cohesion: 0.50
 Nodes (4): Deployment Methods, Method 1: Docker Compose (Single VM), Method 2: Kubernetes (Production Scale), Method 3: Managed Services (Recommended)
 
-### Community 166 - "RegionScopesPage.tsx"
-Cohesion: 0.16
-Nodes (16): RegionScopesPage, ME_QUERY_KEY, REGION_SCOPES_QUERY_KEY, useRegionScopes(), useReplaceRegionScopes(), useUserRegionScopes(), errorText(), formatLastSeen() (+8 more)
+### Community 166 - "TargetsPage.tsx"
+Cohesion: 0.10
+Nodes (23): TargetsPage, usePeriods(), UseRegionsParams, useRegisterTarget(), useTargets(), currentMonth(), LOCKED_TARGET_MESSAGE, parseTargetInput() (+15 more)
 
-### Community 167 - "middleware/auth.ts"
-Cohesion: 0.14
-Nodes (23): analyticsController, uploadController, allowRoles, assertUserRole(), AuthPayload, Express, hasMinimumRole(), isAuthPayload() (+15 more)
+### Community 167 - "MapPage.tsx"
+Cohesion: 0.07
+Nodes (32): formatAmountFull(), InfoCard(), InfoCardProps, LegendCard(), LegendCardProps, CLASSIFICATION_LABELS, ClassificationToggle(), ClassificationToggleProps (+24 more)
 
 ### Community 168 - "BRIEFING — 2026-08-11T00:56:33Z"
 Cohesion: 0.17
@@ -1206,19 +1216,19 @@ Cohesion: 0.14
 Nodes (13): 1.1 Scope of Review & Verified Artifacts, 1. Observation, 2. Logic Chain, 3. Integrity Audit (Anti-Cheating Verification), 4. Adversarial Review & Stress-Testing, 5. Caveats, 6. Conclusion & Verdict, 7. Verification Method (+5 more)
 
 ### Community 175 - "data/fiscal.ts"
-Cohesion: 0.07
-Nodes (26): AlertItem, BadgeItem, getAlerts(), getBadges(), getLeague(), getRanking(), getRegionDetail(), getSurplusDeficit() (+18 more)
+Cohesion: 0.10
+Nodes (19): AlertItem, BadgeItem, getAlerts(), getBadges(), getLeague(), getRanking(), getRegionDetail(), getSurplusDeficit() (+11 more)
 
 ### Community 176 - "report-email-service.ts"
-Cohesion: 0.17
-Nodes (11): ScheduledReportRuntimeDependencies, createReportEmailDispatcher(), createTransport(), escapeHtml(), ReportEmailDispatcher, ReportEmailDispatcherDependencies, ReportEmailLogger, ReportEmailTransport (+3 more)
+Cohesion: 0.14
+Nodes (14): ScheduledReportRuntimeDependencies, ApprovalNotifierDependencies, createReportEmailDispatcher(), createSmtpTransport(), DEFAULT_SMTP_TIMEOUTS, ReportEmailDispatcher, ReportEmailDispatcherDependencies, ReportEmailLogger (+6 more)
 
-### Community 177 - "AGENTS.md"
-Cohesion: 0.21
-Nodes (4): Alur ETL, Contoh Data, Template Unggahan Petakeu, Validasi Otomatis
+### Community 177 - "UploadPage.test.tsx"
+Cohesion: 0.06
+Nodes (27): renderHistory(), Trigger(), TOAST_DURATION_MS, ToastContext, ToastProvider(), bootstrap(), disableMocking(), enableMocking() (+19 more)
 
 ### Community 178 - "SavedViewsMenu.tsx"
-Cohesion: 0.21
+Cohesion: 0.22
 Nodes (15): errorMessage(), SavedViewsMenu(), SAVED_VIEWS_QUERY_KEY, useCreateSavedView(), useDeleteSavedView(), useSavedViews(), pickSavedViewParams(), SAVED_VIEW_NAME_MAX_LENGTH (+7 more)
 
 ### Community 179 - "Monitoring & Observability"
@@ -1226,36 +1236,52 @@ Cohesion: 0.50
 Nodes (4): Health Checks, Key Metrics to Monitor, Logging, Monitoring & Observability
 
 ### Community 184 - "getScenarioDataset"
-Cohesion: 0.15
-Nodes (20): listTargets(), getPaymentsByRegion(), getPeriods(), getScenarioDataset(), buildSummary(), computeCentroid(), getScenarioKey(), handleGetAnalyticsOverview() (+12 more)
+Cohesion: 0.14
+Nodes (22): listTargets(), getPaymentsByPeriod(), getPaymentsByRegion(), getPeriods(), getScenarioDataset(), buildSummary(), computeCentroid(), getScenarioKey() (+14 more)
 
 ### Community 185 - "analytics-controller.ts"
-Cohesion: 0.32
-Nodes (13): deleteReportingNote, getOverview, getRankings, getReportingMatrix, getReportingMatrixDetail, listTargets, noteActor(), noteAuditContext() (+5 more)
+Cohesion: 0.28
+Nodes (14): deleteReportingNote, getOverview, getRankings, getReportingMatrix, getReportingMatrixDetail, listTargets, noteActor(), noteAuditContext() (+6 more)
 
 ### Community 186 - "Handoff Report: Challenger M1 Verification (Streaming Export for Large Datasets)"
 Cohesion: 0.17
 Nodes (11): 1.1 Source Code Inspection, 1.2 Empirical Verification & Test Suite Execution, 1. Observation, 2. Logic Chain, 3. Caveats, 4. Conclusion, 5.1 Commands, 5.2 Files Inspected (+3 more)
 
+### Community 187 - "scope-service.test.ts"
+Cohesion: 0.13
+Nodes (27): assertRegionsInScope(), assertUploadRegionsInScope(), buildScopeFilter(), cacheKey(), clearScopeCache(), getUserScope(), getUserScopeById(), isUploadVisible() (+19 more)
+
 ### Community 188 - "BRIEFING — 2026-08-27T07:01:00Z"
 Cohesion: 0.17
 Nodes (11): Artifact Index, BRIEFING — 2026-08-27T07:01:00Z, Change Tracker, Current Parent, 🔒 Key Constraints, Key Decisions Made, Loaded Skills, Mission (+3 more)
+
+### Community 189 - "analytics-utils.ts"
+Cohesion: 0.07
+Nodes (33): formatAmount(), formatAmountCompact(), formatNumber(), formatPercent(), percentWidth(), AnalyticsSection(), AnalyticsStateProps, PublicAnalyticsNotice() (+25 more)
 
 ### Community 190 - "ux-trust-and-workflow-gaps.md"
 Cohesion: 0.10
 Nodes (19): Approach (and the main alternative you rejected, with why), Approvals and period locks, Auth, roles, scoping, Context (what exists today, with file paths), Goal, Momus round-2 approval — fix during implementation, Open questions for the user, Phase 1 - Section 1: remove fabricated numbers (port + residuals) (+11 more)
 
+### Community 191 - "Phase 1 — parallel workstreams (disjoint ownership)"
+Cohesion: 0.08
+Nodes (24): Already implemented (do not redo; flagged against the audit list), Approach (and the main alternative you rejected, with why), Context (what exists today, with file paths), Dashboard total vs reports total (item 8 investigation — cause, no frontend fix), Executor notes (momus round 2, non-blocking), Follow-ups (recorded, not in scope), Goal, Open questions for the user (+16 more)
+
+### Community 192 - "RegionAliasesPage.tsx"
+Cohesion: 0.12
+Nodes (19): RegionAliasesPage, alias, REGION_ALIASES_QUERY_KEY, RegionAliasListParams, useDeactivateRegionAlias(), useRegionAliases(), useUpdateRegionAlias(), aliasErrorText() (+11 more)
+
 ### Community 193 - "useAnalytics.ts"
-Cohesion: 0.26
-Nodes (26): asArray(), asBoolean(), asNumber(), asString(), firstArray(), firstNumber(), firstRecord(), firstString() (+18 more)
+Cohesion: 0.20
+Nodes (30): fetchWithTimeout(), API_BASE_URL, buildUrl(), resolveBaseUrl(), asArray(), asBoolean(), asNumber(), asString() (+22 more)
 
 ### Community 199 - "client.ts"
-Cohesion: 0.08
-Nodes (44): ApiHttpError, ApiTimeoutError, asNumber(), asObject(), asString(), createApiHttpError(), DEFAULT_API_TIMEOUT_MS, errorMessage() (+36 more)
+Cohesion: 0.15
+Nodes (30): asHealthStatus(), asNumber(), asObject(), asString(), ComponentHealthStatus, createApiHttpError(), errorMessage(), ErrorPayload (+22 more)
 
-### Community 200 - "upload-service.test.ts"
-Cohesion: 0.19
-Nodes (15): admin, cancelClient(), confirmableClient(), confirmClient(), descendants(), operator, { query, clientQuery, release, enqueueAlertEvaluation, recordMvRefresh }, REGION_TREE (+7 more)
+### Community 200 - "DataFreshness.tsx"
+Cohesion: 0.12
+Nodes (17): formatUpdatedAt(), errorMessage(), NoteMeta(), ReportingNotePanel(), COVERAGE_WARN_THRESHOLD, CoverageBadge, coverageBadgeFor(), DataFreshness() (+9 more)
 
 ### Community 201 - "Forensic Audit Report"
 Cohesion: 0.18
@@ -1309,21 +1335,25 @@ Nodes (10): Artifact Index, Attack Surface, BRIEFING — 2026-08-27T13:34:00+07:
 Cohesion: 0.13
 Nodes (14): 1. Observation, 2.1 Security Posture Assessment, 2.2 Resilience Posture Assessment, 2.3 Backward Compatibility Assessment, 2. Logic Chain, 3. Adversarial Challenges & Edge Case Stress-Testing, 4. Caveats, 5. Conclusion (+6 more)
 
+### Community 215 - "report-template-controller.ts"
+Cohesion: 0.13
+Nodes (19): create, get, list, remove, reportTemplateController, templateId(), update, userSub() (+11 more)
+
 ### Community 216 - "BRIEFING — 2026-08-10T18:28:15Z"
 Cohesion: 0.18
 Nodes (10): Artifact Index, Attack Surface, BRIEFING — 2026-08-10T18:28:15Z, Current Parent, 🔒 Key Constraints, Key Decisions Made, Mission, 🔒 My Identity (+2 more)
 
-### Community 217 - "labels.ts"
-Cohesion: 0.12
-Nodes (25): APPROVALS_QUERY_KEY, PERIOD_LOCKS_QUERY_KEY, useApprovalActions(), useApprovals(), useInvalidateApprovalData(), usePeriodLockActions(), APPROVAL_STATUS_LABELS, LEAGUE_TIER_LABELS (+17 more)
+### Community 217 - "middleware/auth.ts"
+Cohesion: 0.11
+Nodes (30): approvalController, auditController, regionController, allowRoles, assertUserRole(), AuthPayload, Express, hasMinimumRole() (+22 more)
 
 ### Community 218 - "Handoff Report: E2E Test Suite Adversarial Audit & Empirical Verification"
 Cohesion: 0.18
 Nodes (10): 1. Observation, 2. Logic Chain, 3. Caveats, 4. Conclusion & Verdict, 5. Verification Method, Actionable Required Changes:, Breakdown of Test Results by File, Empirical Execution Results (+2 more)
 
 ### Community 219 - "scope-controller.ts"
-Cohesion: 0.13
-Nodes (17): getMe, getRegionScopes, listRegionScopes, replaceRegionScopes, scopeController, userSubParam(), meRouter, regionScopeRouter (+9 more)
+Cohesion: 0.14
+Nodes (16): getMe, getRegionScopes, listRegionScopes, replaceRegionScopes, scopeController, userSubParam(), meRouter, regionScopeRouter (+8 more)
 
 ### Community 220 - "Survey Report: Requirement R1 (Streaming Export for Large Datasets)"
 Cohesion: 0.15
@@ -1331,7 +1361,7 @@ Nodes (12): 1.1 Report Generation in `apps/server/src/jobs/report-worker.ts`, 1.
 
 ### Community 221 - "alert-service.ts"
 Cohesion: 0.07
-Nodes (39): loadAlertConfig(), ALERT_EVALUATION_QUEUE_NAME, AlertEvaluationJobData, alertEvaluationJobId(), alertEvaluationRerunJobId(), enqueueAlertEvaluation(), getAlertEvaluationQueue(), isBaseJobActive() (+31 more)
+Nodes (40): loadAlertConfig(), ALERT_EVALUATION_QUEUE_NAME, AlertEvaluationJobData, alertEvaluationJobId(), alertEvaluationRerunJobId(), enqueueAlertEvaluation(), getAlertEvaluationQueue(), isBaseJobActive() (+32 more)
 
 ### Community 222 - "Test Categories"
 Cohesion: 0.25
@@ -1569,9 +1599,9 @@ Nodes (6): 1. Observation, 2. Logic Chain, 3. Caveats, 4. Conclusion, 5. Verific
 Cohesion: 0.50
 Nodes (3): Completed Steps, Progress — teamwork_preview_auditor_e2e_1, Remaining Steps
 
-### Community 308 - "lib/auth.ts"
-Cohesion: 0.27
-Nodes (10): fetchWithTimeout(), ACCESS_TOKEN_KEYS, AuthState, decodeJwtPayload(), getAccessToken(), getUserRole(), isAdminUser(), readAuthState() (+2 more)
+### Community 308 - "report-template-handlers.ts"
+Cohesion: 0.13
+Nodes (18): actorFrom(), DEFAULT_BRANDING, duplicate(), forbidden(), MockRole, nameTaken(), newId(), notFound() (+10 more)
 
 ### Community 309 - "BRIEFING — 2026-08-10T18:28:12Z"
 Cohesion: 0.18
@@ -1673,9 +1703,13 @@ Nodes (6): 1. Observation, 2. Logic Chain, 3. Caveats, 4. Conclusion, 5. Verific
 Cohesion: 0.15
 Nodes (12): 1.1 Workspace Layout & Build Pipeline, 1.2 Configuration Files Audit, 1.3 Key Dependencies Inventory, 1.4 Test Infrastructure Mapping, 1.5 Graphify Knowledge Graph Status, 1.6 Execution Results (`pnpm lint`, `pnpm typecheck`, `pnpm test`), 1. Observation, 2. Logic Chain (+4 more)
 
-### Community 368 - "audit-service.ts"
-Cohesion: 0.14
-Nodes (15): auditMiddleware(), audit, invalidateCacheByPrefix, logAudit, query, deleteReportingNote(), invalidateAnalyticsCache(), mapReportingNote() (+7 more)
+### Community 367 - "web/src/types/analytics.ts"
+Cohesion: 0.07
+Nodes (29): PERIODS, STATUSES, hook, result(), TREND, arcPath(), computeYtd(), YtdTargetGauge() (+21 more)
+
+### Community 368 - "upload-service.test.ts"
+Cohesion: 0.18
+Nodes (16): admin, cancelClient(), confirmableClient(), confirmClient(), descendants(), mockAlias(), operator, { query, clientQuery, release, enqueueAlertEvaluation, recordMvRefresh } (+8 more)
 
 ### Community 369 - "Milestone 2 Review Handoff Report — Benchmark Script Code Reviewer 1"
 Cohesion: 0.14
@@ -1689,9 +1723,9 @@ Nodes (14): 1. Executive Summary, 1. Observation, 2. Logic Chain, 2. Phase 1 & 2
 Cohesion: 0.14
 Nodes (13): 1.1 Endpoint & Routing Architecture, 1.2 Controller & Service Caching Behavior, 1.3 Authentication & Authorization, 1.4 Command-Line Parsing Specifications, 1.5 Package.json Audit, 1. Observation, 2. Logic Chain, 3. Caveats (+5 more)
 
-### Community 389 - "saved-view-service.ts"
-Cohesion: 0.21
-Nodes (14): createSavedView(), deleteSavedView(), isUniqueViolation(), listSavedViews(), mapParams(), mapSavedView(), SavedViewRow, query (+6 more)
+### Community 389 - "format.ts"
+Cohesion: 0.12
+Nodes (22): AlertBanner(), ALERTS_SEEN_AT_KEY, readSeenAt(), selectUnseenRedAlerts(), timeOf(), writeSeenAt(), alert(), hasMinimumRouteRole() (+14 more)
 
 ### Community 390 - "BRIEFING — 2026-08-12T00:33:15Z"
 Cohesion: 0.17
@@ -1701,9 +1735,9 @@ Nodes (11): Artifact Index, Attack Surface, Audit Progress, Audit Scope, BRIEFIN
 Cohesion: 0.17
 Nodes (11): Active Timers, Artifact Index, BRIEFING — 2026-08-12T00:35:00Z, Current Parent, 🔒 Key Constraints, Key Decisions Made, Mission, 🔒 My Identity (+3 more)
 
-### Community 392 - "Release Process"
-Cohesion: 0.50
-Nodes (4): GitHub Release Workflow, Release Flow, Release Process, Versioning (Semantic Versioning)
+### Community 392 - "request-context.ts"
+Cohesion: 0.20
+Nodes (13): boundedString(), deriveContext(), Express, firstString(), getRequestField(), getRequestId(), normalizeRequestId(), Request (+5 more)
 
 ### Community 393 - "Handoff Report: Requirement R1 (Streaming Export for Large Datasets)"
 Cohesion: 0.15
@@ -1829,9 +1863,9 @@ Nodes (8): Artifact Index, BRIEFING — 2026-08-12T00:35:45Z, Current Parent, In
 Cohesion: 0.22
 Nodes (8): 1. Observation, 2. Logic Chain, 3. Caveats, 4. Conclusion, 5. Verification Method, Automated Verification Results, Handoff Report — Reviewer M1-2 (Iteration 2), Inspection of Core Files
 
-### Community 441 - "AlertBanner.tsx"
-Cohesion: 0.21
-Nodes (14): AlertBanner(), ALERTS_SEEN_AT_KEY, dateFormatter, formatDate(), readSeenAt(), selectUnseenRedAlerts(), timeOf(), writeSeenAt() (+6 more)
+### Community 441 - "Entity Definitions"
+Cohesion: 0.12
+Nodes (16): 10. Audit Log, 11. Region Scope, 12. Reporting-Matrix Note, 13. Saved View, 13a. Report Template, 14. Fiscal Alert Event, 1. Region, 2. Payment (+8 more)
 
 ### Community 442 - "benchmark-perf.ts"
 Cohesion: 0.36
@@ -1897,57 +1931,53 @@ Nodes (8): 1.1 Evaluated Files, 1.2 Mathematical & Structural Analysis Findings,
 Cohesion: 0.22
 Nodes (8): 1.1 Executed Files & Changes, 1.2 Command Outputs & Verifications, 1. Observation, 2. Logic Chain, 3. Caveats, 4. Conclusion, 5. Verification Method, Milestone 2: Performance Benchmarking Script — Implementation Handoff Report
 
-### Community 470 - "TargetsPage.tsx"
-Cohesion: 0.19
-Nodes (14): usePeriodLocks(), usePeriods(), TARGETS_QUERY_KEY, useRegisterTarget(), useTargets(), currentMonth(), LOCKED_TARGET_MESSAGE, parseTargetInput() (+6 more)
+### Community 470 - "Workflow completion: scheduled reports, alert acknowledgement + notifications, saved-view sharing"
+Cohesion: 0.11
+Nodes (18): 1. Scheduled reports (server exists, env-only; no API, no UI), 2. Alerts (read-only today), 3. Saved views (GET/POST/DELETE, private only), Alerts, Approach (and the main alternative you rejected, with why), Context (what exists today, with file paths), Conventions and shared facts, Docs and graph (+10 more)
 
 ### Community 471 - "buildOverview"
 Cohesion: 0.23
 Nodes (19): asNumber(), asOptionalString(), buildMonthlyTrend(), buildOutliers(), buildOverview(), buildProvinceComparison(), buildReportingMatrix(), getReportingMatrixDetail() (+11 more)
 
 ### Community 472 - "AuditLogInspector.tsx"
-Cohesion: 0.17
-Nodes (17): AuditLogInspector, AuditFilterForm, AuditLogInspector(), AuditLogRow(), EMPTY_FILTERS, formatDetails(), formatTimestamp(), normalizeDateTime() (+9 more)
+Cohesion: 0.09
+Nodes (29): AuditLogInspector, AUDIT_FILTER_SPEC, auditExportFilename(), AuditFilterForm, AuditLogInspector(), AuditLogRow(), EMPTY_FILTERS, formatDetails() (+21 more)
 
 ### Community 473 - "Project Completion & Handoff Report — Petakeu Phase 1 MVP"
 Cohesion: 0.29
 Nodes (6): 1. Executive Summary, 2. Milestone State & Gate Verification Summary, 3. Detailed Verification Results (Milestone 2), 4. Key Artifacts Index, 5. Conclusion & Project Sign-Off, Project Completion & Handoff Report — Petakeu Phase 1 MVP
 
-### Community 474 - "validators/report.ts"
-Cohesion: 0.11
-Nodes (18): amountBasisSchema, boundedBrandingTextSchema, containsControlCharacters(), logoDataUriSchema, MAX_REPORT_BRANDING_TEXT_LENGTH, MAX_REPORT_LOGO_BYTES, MAX_REPORT_LOGO_DATA_URI_LENGTH, normalizeRankingCriterion() (+10 more)
+### Community 474 - "Table Definitions"
+Cohesion: 0.12
+Nodes (16): 1. `regions` - Administrative Boundaries, 2. `payments` - Payment Records, 3. `uploads` - File Upload Tracking, 3a. `region_aliases` - Canonical Import Aliases, 4. `report_jobs` - Report Generation Jobs, 5. `audit_logs` - Immutable Request Audit Trail, 6. `revenue_targets` - Monthly Analytics Targets, 7. `approval_workflows` and `approval_workflow_events` (+8 more)
 
-### Community 489 - "periodDate"
-Cohesion: 0.23
-Nodes (14): amountExpression(), buildMatrixQuery(), buildProvinceFilter(), buildRankingQuery(), buildRegionalAggregateQuery(), buildTargetListCacheKey(), buildTrendQuery(), getRankings() (+6 more)
+### Community 489 - "services/analytics-notes.test.ts"
+Cohesion: 0.19
+Nodes (13): audit, invalidateCacheByPrefix, logAudit, query, buildTargetListCacheKey(), deleteReportingNote(), invalidateAnalyticsCache(), listTargets() (+5 more)
 
-### Community 490 - "web/src/types/geo.ts"
+### Community 490 - "Baseline — ux-recommendations-rollout"
 Cohesion: 0.17
-Nodes (15): colors, formatCurrency(), formatRange(), Legend(), LegendProps, colors, getFillColor(), MapView() (+7 more)
+Nodes (11): Baseline — ux-recommendations-rollout, Failures (verbatim), Final (Phase 2) results, Phase 0 manifest, Phase 0 snapshot, Pre-existing lint warnings (server, 37) — files, Pre-existing lint warnings (web, 11), Pre-existing skips (server) (+3 more)
 
 ### Community 491 - "r4-release-gate.test.mjs"
 Cohesion: 0.25
 Nodes (4): liveSuiteScript, preflightScript, rootDir, secretValues
 
 ### Community 492 - "AppError"
-Cohesion: 0.30
-Nodes (5): analyticsService, AppError, errorHandler(), lockedPeriodFromDbError(), run()
+Cohesion: 0.10
+Nodes (15): analyticsController, metaController, analyticsRouter, admin, listItem, operator, viewer, metaRouter (+7 more)
 
-### Community 493 - "server/src/types/approval.ts"
-Cohesion: 0.16
-Nodes (14): Role, APPROVAL_EVENT_TYPES, APPROVAL_STATUSES, ApprovalActor, ApprovalEventType, ApprovalListOptions, ApprovalListResult, ApprovalReviewInput (+6 more)
+### Community 493 - "dbPeriod"
+Cohesion: 0.36
+Nodes (6): findingsForRows(), getUploadRows(), parseJson(), rowToStaged(), rowToValidationInput(), dbPeriod()
 
 ### Community 494 - "approval-controller.ts"
-Cohesion: 0.25
+Cohesion: 0.24
 Nodes (19): actorFromRequest(), approve, firstString(), get, list, listLocks, lockPeriod, positiveIntQuery() (+11 more)
 
 ### Community 495 - "BRIEFING — 2026-08-12T00:53:25Z"
 Cohesion: 0.18
 Nodes (10): Artifact Index, Attack Surface, BRIEFING — 2026-08-12T00:53:25Z, Current Parent, 🔒 Key Constraints, Key Decisions Made, Loaded Skills, Mission (+2 more)
-
-### Community 496 - "v1/index.ts"
-Cohesion: 0.09
-Nodes (23): auditController, listAuditLogs, getFreshness, metaController, reportController, ACCEPTED_MIME_TYPES, memoryUpload, auditRouter (+15 more)
 
 ### Community 497 - "run-choropleth-load.mjs"
 Cohesion: 0.21
@@ -1966,36 +1996,36 @@ Cohesion: 0.18
 Nodes (10): Artifact Index, Attack Surface, BRIEFING — 2026-08-27T07:42:00Z, Current Parent, 🔒 Key Constraints, Key Decisions Made, Loaded Skills, Mission (+2 more)
 
 ### Community 501 - "UploadPage.tsx"
-Cohesion: 0.13
-Nodes (25): useMe(), useAllUploadRows(), useUpload(), useUploadRows(), useAdminAccess(), formatNumber(), readUploadLocation(), UploadLocation (+17 more)
+Cohesion: 0.05
+Nodes (72): refetch, uploads, uploadsState, useUploadsArgs, filterUploads(), HISTORY_FILTER_SPEC, STATUS_KEYS, STATUS_OPTIONS (+64 more)
 
 ### Community 502 - "security-contracts.spec.ts"
 Cohesion: 0.25
 Nodes (5): apiBaseUrl, asObject(), JsonObject, readJson(), unavailableStatuses
 
-### Community 503 - "report-service.ts"
-Cohesion: 0.17
-Nodes (16): reportQueue, enqueueReport(), getReport(), isAdmin(), listReports(), REPORT_STATUSES, rowToJob(), admin (+8 more)
+### Community 503 - "report-worker.ts"
+Cohesion: 0.04
+Nodes (70): enqueueReport, getReportById, listReports, parseLimit(), parseStatusFilter(), REPORT_STATUS_FILTERS, reportActor(), rankings (+62 more)
 
 ### Community 506 - "BRIEFING — 2026-08-27T07:34:00Z"
 Cohesion: 0.18
 Nodes (10): Artifact Index, Attack Surface, BRIEFING — 2026-08-27T07:34:00Z, Current Parent, 🔒 Key Constraints, Key Decisions Made, Loaded Skills, Mission (+2 more)
 
-### Community 508 - "ReportingNotePanel.tsx"
-Cohesion: 0.24
-Nodes (10): formatUpdatedAt(), errorMessage(), NoteMeta(), ReportingNotePanel(), DataFreshness(), useFreshness(), REPORTING_NOTE_MAX_LENGTH, reportingDetailQueryKey() (+2 more)
+### Community 508 - "10. Phase 4 — Advanced GovTech & Analytics"
+Cohesion: 0.40
+Nodes (5): 10. Phase 4 — Advanced GovTech & Analytics, 4.1 — High-Fidelity Visual Reporting & Template Engine, 4.2 — Enterprise SSO & Region Delegation, 4.3 — Power-User Navigation & UX Polish, 4.4 — Dynamic Tax & Fiscal Rules Engine
 
-### Community 510 - "geo-controller.ts"
-Cohesion: 0.22
-Nodes (7): mockRedisGet, mockRedisSetEx, geoController, getPeriods, TestUser, geoRouter, geoService
+### Community 510 - "Post-Migration"
+Cohesion: 0.50
+Nodes (4): Documentation Updates, Knowledge Transfer, Monitoring Setup, Post-Migration
 
 ### Community 512 - "BRIEFING — 2026-08-27T07:36:30Z"
 Cohesion: 0.18
 Nodes (10): Artifact Index, Attack Surface, BRIEFING — 2026-08-27T07:36:30Z, Current Parent, 🔒 Key Constraints, Key Decisions Made, Mission, 🔒 My Identity (+2 more)
 
-### Community 513 - "10. Rollback and restore evidence"
-Cohesion: 0.40
-Nodes (5): 10. Rollback and restore evidence, Application-only rollback, Database rollback decision, Evidence retention and cleanup, Isolated PostgreSQL restore drill
+### Community 513 - "12. Key Data Flows"
+Cohesion: 0.67
+Nodes (3): 12. Key Data Flows, Flow 1: Excel Data Upload & Ingestion, Flow 2: Async Report Generation & Download
 
 ### Community 515 - "BRIEFING — 2026-08-27T07:36:10Z"
 Cohesion: 0.18
@@ -2009,33 +2039,21 @@ Nodes (11): Artifact Index, BRIEFING — 2026-08-27T07:32:00Z, Change Tracker, C
 Cohesion: 0.20
 Nodes (9): 1.1 Playwright E2E Test Suite Execution, 1.2 Live Service Integration Test Suite Execution, 1.3 Static Quality Gates (Typecheck & Build), 1. Observation, 2. Logic Chain, 3. Caveats, 4. Conclusion, 5. Verification Method (+1 more)
 
-### Community 521 - "web/src/types/region.ts"
-Cohesion: 0.24
-Nodes (9): formatCurrency(), RegionDetailPanel(), RegionDetailPanelProps, TrendSparkline(), TrendSparklineProps, UseRegionsParams, RegionLevel, RegionSummary (+1 more)
+### Community 521 - "Context (what exists today, with file paths)"
+Cohesion: 0.12
+Nodes (16): Approach (and the main alternative you rejected, with why), Approval notifications (items 10a, 10b), Audit export (item 7), Auth guard (item 13, new), Colors and copy (items 12, 14), Command palette and focus (items 3, 4), Confirms, modals, query states (items 5, 6), Context (what exists today, with file paths) (+8 more)
 
 ### Community 522 - "Handoff Report: Monorepo Quality Gates & Milestone 3 Code Review"
 Cohesion: 0.22
 Nodes (8): 1.1 Direct Inspection of Monorepo Configurations and Quality Gates, 1.2 Integrity & Adversarial Audit Observations, 1. Observation, 2. Logic Chain, 3. Caveats, 4. Conclusion, 5. Verification Method, Handoff Report: Monorepo Quality Gates & Milestone 3 Code Review
 
-### Community 523 - "approvals.test.ts"
-Cohesion: 0.18
-Nodes (9): approvalController, approvalRouter, canRead, canSubmitOrReview, admin, listItem, operator, viewer (+1 more)
+### Community 523 - "Context (what exists today, with file paths)"
+Cohesion: 0.12
+Nodes (15): Alerts (not reused), Approach (and the main alternative you rejected, with why), Choropleth API, Comparisons (YoY / MoM) today, Context (what exists today, with file paths), Goal, Map route and page, Open questions for the user (+7 more)
 
 ### Community 525 - "assert-vitest-no-skips.mjs"
 Cohesion: 0.50
 Nodes (3): pending, todo, total
-
-### Community 528 - "Appendix: Production Checklist"
-Cohesion: 0.50
-Nodes (4): Appendix: Production Checklist, Post-Launch (Day 1), Post-Launch (Week 1), Pre-Launch
-
-### Community 533 - "report-controller.ts"
-Cohesion: 0.27
-Nodes (10): enqueueReport, getReportById, listReports, parseLimit(), parseStatusFilter(), REPORT_STATUS_FILTERS, reportActor(), reportService (+2 more)
-
-### Community 540 - "Security Checklist"
-Cohesion: 0.50
-Nodes (4): Network Security, Ongoing, Pre-Deployment, Security Checklist
 
 ### Community 542 - "Handoff Report: Milestone 3 Preview Remediation & E2E Verification"
 Cohesion: 0.22
@@ -2093,10 +2111,6 @@ Nodes (5): Architecture, Code Layout, Feature Inventory, Milestones, Project: Pe
 Cohesion: 0.40
 Nodes (4): Gate — Iteration 1 (Milestone 1: Security & Resilience Hardening), Gate — Iteration 2 (Milestone 2: Live Service Integration Tests), Gate — Iteration 3 (Milestone 3: E2E Browser Verification), Gate Status Log
 
-### Community 556 - "4. Component Library"
-Cohesion: 0.18
-Nodes (11): 4.1 StatCard Component, 4.2 AnimatedCard Component, 4.3 Tabs Component, 4.4 Sidebar Navigation, 4.5 Topbar Component, 4. Component Library, Sidebar Features, Styling & Accessibility (+3 more)
-
 ### Community 557 - "Progress — Milestone 3 Forensic Audit"
 Cohesion: 0.50
 Nodes (3): Completed Steps:, Progress — Milestone 3 Forensic Audit, Status: Completed
@@ -2105,57 +2119,45 @@ Nodes (3): Completed Steps:, Progress — Milestone 3 Forensic Audit, Status: Co
 Cohesion: 0.50
 Nodes (3): Current Status, Iteration Status, Progress Tracker — Petakeu Release Hardening
 
-### Community 585 - "ReportBuilderPage.tsx"
-Cohesion: 0.33
-Nodes (4): ReportBuilderPage, AVAILABLE_SECTIONS, ReportSection, SectionType
+### Community 586 - "ScheduledReportJobData"
+Cohesion: 0.50
+Nodes (3): ReportGenerationLookupQueue, ScheduledReportQueue, ScheduledReportJobData
 
-### Community 586 - "5. Key Screens Specification"
-Cohesion: 0.18
-Nodes (11): 5.1 Dashboard Screen (`MapPage.tsx`), 5.2 Upload Page (`UploadPage.tsx`), 5.3 Reports Page (`ReportsPage.tsx`), 5.4 Ranking Screen (`RankFinLeaderboard`), 5.5 Reporting Matrix Screen, 5.6 Missing Data View, 5. Key Screens Specification, Interactivity (+3 more)
+### Community 589 - "AGENTS.md"
+Cohesion: 0.24
+Nodes (4): Alur ETL, Contoh Data, Template Unggahan Petakeu, Validasi Otomatis
 
-### Community 589 - "adr/README.md"
-Cohesion: 0.28
-Nodes (5): ADR Index, ADR Template, Architecture Decision Records (ADRs), Creating a New ADR, Guidelines
-
-### Community 609 - "vitest"
-Cohesion: 0.16
-Nodes (11): computeIrf(), getCategory(), getRegionDetail(), getWatchlist(), listRecentAlerts(), RecentAlert, RegionDetail, { query } (+3 more)
-
-### Community 610 - "mv-refresh-cron.ts"
+### Community 612 - "analytics-handlers.test.ts"
 Cohesion: 0.10
-Nodes (28): getRedisClient(), currentMonthPeriod(), enqueueLatestAlertEvaluation(), latestAlertPeriod(), runMvRefreshTick(), startMvRefreshCron(), getRanking(), getSurplusDeficit() (+20 more)
-
-### Community 612 - "region-scope-handlers.test.ts"
-Cohesion: 0.25
-Nodes (4): worker, handlers, adminAuth, scopedAuth
+Nodes (11): worker, resetTargetsStore(), handlers, ChoroplethBody, OverviewBody, adminAuth, AliasBody, AliasListBody (+3 more)
 
 ### Community 613 - "map-real-data.md"
 Cohesion: 0.25
 Nodes (7): Approach (and the main alternative you rejected, with why), Context (what exists today, with file paths), Goal, Open questions for the user, Risks, Steps, Verification
 
 ### Community 622 - "AnalyticsPage.tsx"
-Cohesion: 0.09
-Nodes (33): formatAmountFull(), hasAnalyticsData(), normalizeAnalyticsPeriod(), AnalyticsEmptyState(), AnalyticsErrorState(), AnalyticsLoadingState(), AnalyticsStateProps, RegionComparison() (+25 more)
+Cohesion: 0.14
+Nodes (24): AnalyticsPage, hasAnalyticsData(), normalizeAnalyticsPeriod(), appConfig, envScenario, AnalyticsQueryParams, useAnalytics(), ANALYTICS_PARAM_KEYS (+16 more)
 
 ## Knowledge Gaps
-- **3185 isolated node(s):** `SCREENSHOT_DIR`, `SCREENSHOT_DIR`, `SCREENSHOT_DIR`, `ApiResponse`, `SCREENSHOT_DIR` (+3180 more)
+- **3418 isolated node(s):** `mockQuery`, `mockRedisGet`, `mockRedisSetEx`, `mockRedisKeys`, `mockRedisDel` (+3413 more)
   These have ≤1 connection - possible missing edges or undocumented components.
-- **232 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **204 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `vitest` connect `vitest` to `report-worker.ts`, `saved-view-service.ts`, `compilerOptions`, `approvals.test.ts`, `fiscal-controller.ts`, `redis.ts`, `App.tsx`, `ReportingMatrixTable.tsx`, `scenarios.ts`, `upload-worker.ts`, `MapDashboard.tsx`, `getPgPool`, `upload-validation.ts`, `AdminDashboard.tsx`, `scheduled-report-service.ts`, `middleware/auth.ts`, `saved-view-controller.ts`, `report-email-service.ts`, `SavedViewsMenu.tsx`, `validators/analytics.ts`, `analytics-service.ts`, `storage-service.ts`, `AlertBanner.tsx`, `web/src/types/analytics.ts`, `approval-service.ts`, `scope-service.ts`, `client.ts`, `upload-service.test.ts`, `MapPage.tsx`, `AuditLogInspector.tsx`, `validators/report.ts`, `scope-controller.ts`, `alert-service.ts`, `server.ts`, `mv-refresh-cron.ts`, `region-scope-handlers.test.ts`, `upload-pipeline.integration.test.ts`, `web/src/types/geo.ts`, `AppError`, `AnalyticsPage.tsx`, `audit-service.ts`, `UploadPage.tsx`, `report-service.ts`, `geo-controller.ts`?**
-  _High betweenness centrality (0.059) - this node is a cross-community bridge._
-- **Why does `react` connect `MapPage.tsx` to `AdminDashboard.tsx`, `web/.eslintrc.json`, `cn`, `labels.ts`, `RegionScopesPage.tsx`, `ReportBuilderPage.tsx`, `web/src/types/geo.ts`, `AnalyticsPage.tsx`, `App.tsx`, `SavedViewsMenu.tsx`, `lib/auth.ts`, `ReportingMatrixTable.tsx`, `TargetsPage.tsx`, `UploadPage.tsx`, `AuditLogInspector.tsx`, `AlertBanner.tsx`, `MapDashboard.tsx`, `ReportingNotePanel.tsx`?**
+- **Why does `vitest` connect `vitest` to `format.ts`, `compilerOptions`, `v1/index.ts`, `scheduled-report-cron.ts`, `App.tsx`, `ReportBuilderPage.tsx`, `getPgPool`, `ReportingMatrixTable.tsx`, `upload-validation.ts`, `ReportsPage.tsx`, `useFocusTrap.ts`, `TargetsPage.tsx`, `MapPage.tsx`, `saved-view-service.ts`, `report-email-service.ts`, `UploadPage.test.tsx`, `SavedViewsMenu.tsx`, `validators/analytics.ts`, `analytics-service.ts`, `audit-service.ts`, `report-template-handlers.ts`, `src/index.ts`, `scope-service.test.ts`, `MapRoute.tsx`, `analytics-utils.ts`, `approval-notification-service.ts`, `RegionAliasesPage.tsx`, `RegionScopesPage.tsx`, `approval-service.ts`, `ApprovalsPage.tsx`, `ReviewRowEditor.tsx`, `report-template-service.ts`, `DataFreshness.tsx`, `lib/auth.ts`, `AuditLogInspector.tsx`, `middleware/auth.ts`, `scope-controller.ts`, `alert-service.ts`, `server.ts`, `analytics-handlers.test.ts`, `services/analytics-notes.test.ts`, `upload-pipeline.integration.test.ts`, `AppError`, `dbPeriod`, `AnalyticsPage.tsx`, `web/src/types/analytics.ts`, `upload-service.test.ts`, `UploadPage.tsx`, `report-worker.ts`?**
+  _High betweenness centrality (0.089) - this node is a cross-community bridge._
+- **Why does `react` connect `App.tsx` to `web/.eslintrc.json`, `cn`, `format.ts`, `ReportBuilderPage.tsx`, `ReportingMatrixTable.tsx`, `ReportsPage.tsx`, `useFocusTrap.ts`, `TargetsPage.tsx`, `MapPage.tsx`, `UploadPage.test.tsx`, `SavedViewsMenu.tsx`, `MapRoute.tsx`, `analytics-utils.ts`, `RegionAliasesPage.tsx`, `RegionScopesPage.tsx`, `ApprovalsPage.tsx`, `ReviewRowEditor.tsx`, `DataFreshness.tsx`, `lib/auth.ts`, `AuditLogInspector.tsx`, `AnalyticsPage.tsx`, `UploadPage.tsx`?**
+  _High betweenness centrality (0.015) - this node is a cross-community bridge._
+- **Why does `getPgPool()` connect `getPgPool` to `upload-service.ts`, `vitest`, `scheduled-report-service.ts`, `saved-view-service.ts`, `analytics-service.ts`, `audit-service.ts`, `src/index.ts`, `scope-service.test.ts`, `approval-notification-service.ts`, `approval-service.ts`, `report-template-service.ts`, `scope-service.ts`, `buildRankingQuery`, `buildOverview`, `alert-service.ts`, `server.ts`, `services/analytics-notes.test.ts`, `upload-pipeline.integration.test.ts`, `dbPeriod`, `report-worker.ts`?**
   _High betweenness centrality (0.007) - this node is a cross-community bridge._
-- **Why does `formatPeriod()` connect `web/src/types/analytics.ts` to `AnalyticsPage.tsx`, `App.tsx`, `ReportingMatrixTable.tsx`, `TargetsPage.tsx`, `MapPage.tsx`, `UploadPage.tsx`, `labels.ts`, `MapDashboard.tsx`?**
-  _High betweenness centrality (0.005) - this node is a cross-community bridge._
-- **What connects `SCREENSHOT_DIR`, `SCREENSHOT_DIR`, `SCREENSHOT_DIR` to the rest of the system?**
-  _3185 weakly-connected nodes found - possible documentation gaps or missing edges._
+- **What connects `mockQuery`, `mockRedisGet`, `mockRedisSetEx` to the rest of the system?**
+  _3418 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `E2E Test Suite Handoff & Review Report: Petakeu R1 & R2` be split into smaller, more focused modules?**
   _Cohesion score 0.11764705882352941 - nodes in this community are weakly interconnected._
-- **Should `report-worker.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.10837438423645321 - nodes in this community are weakly interconnected._
+- **Should `upload-service.ts` be split into smaller, more focused modules?**
+  _Cohesion score 0.11724137931034483 - nodes in this community are weakly interconnected._
 - **Should `web/.eslintrc.json` be split into smaller, more focused modules?**
   _Cohesion score 0.058823529411764705 - nodes in this community are weakly interconnected._
