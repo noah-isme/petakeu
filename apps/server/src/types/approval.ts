@@ -9,6 +9,8 @@ export type ApprovalEventType = (typeof APPROVAL_EVENT_TYPES)[number];
 export interface ApprovalActor {
   id: string;
   role: Role;
+  /** Validated JWT `email` claim; used only for approval notifications. */
+  email?: string;
   /** Optional JWT `regionIds` claim; only ever narrows the DB scope (Step 5.3). */
   regionIds?: string[];
 }

@@ -32,8 +32,7 @@ function firstString(values: unknown[]): string | undefined {
 }
 
 function uploadIdFromRequest(req: Request): string {
-  const body = requestBody(req);
-  const uploadId = firstString([requestParam(req, 'uploadId'), requestParam(req, 'approvalId'), body.uploadId]);
+  const uploadId = firstString([requestParam(req, 'uploadId')]);
   if (!uploadId) {
     throw new AppError('ID unggahan wajib diisi', 400);
   }
@@ -41,14 +40,7 @@ function uploadIdFromRequest(req: Request): string {
 }
 
 function workflowIdFromRequest(req: Request): string {
-  const body = requestBody(req);
-  const workflowId = firstString([
-    requestParam(req, 'workflowId'),
-    requestParam(req, 'approvalId'),
-    requestParam(req, 'uploadId'),
-    body.workflowId,
-    body.approvalId,
-  ]);
+  const workflowId = firstString([requestParam(req, 'workflowId')]);
   if (!workflowId) {
     throw new AppError('ID alur persetujuan wajib diisi', 400);
   }
@@ -165,7 +157,7 @@ const listLocks = asyncHandler(async (_req: Request, res: Response) => {
 
 const lockPeriod = asyncHandler(async (req: Request, res: Response) => {
   const body = requestBody(req);
-  const period = normalizeFiscalPeriod(firstString([requestParam(req, 'period')]) ?? body.period);
+  const period = normalizeFiscalPeriod(requestParam(req, 'period'));
   const reason = body.reason;
   if (reason !== undefined && typeof reason !== 'string') {
     throw new AppError('Alasan penguncian harus berupa teks', 400);
@@ -177,7 +169,7 @@ const lockPeriod = asyncHandler(async (req: Request, res: Response) => {
 
 const unlockPeriod = asyncHandler(async (req: Request, res: Response) => {
   const body = requestBody(req);
-  const period = normalizeFiscalPeriod(firstString([requestParam(req, 'period')]) ?? body.period);
+  const period = normalizeFiscalPeriod(requestParam(req, 'period'));
   const reason = body.reason;
   if (reason !== undefined && typeof reason !== 'string') {
     throw new AppError('Alasan pembukaan kunci harus berupa teks', 400);

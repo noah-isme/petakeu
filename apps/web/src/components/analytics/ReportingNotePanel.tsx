@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import { Button } from "../ui/button";
+import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { REPORTING_NOTE_MAX_LENGTH, useReportingNoteMutations } from "../../hooks/useReportingNote";
 
 import { formatUpdatedAt } from "./analytics-utils";
@@ -36,6 +37,7 @@ export function ReportingNotePanel({
   canEdit: boolean;
 }) {
   const [draft, setDraft] = useState(note?.note ?? "");
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const { save, remove } = useReportingNoteMutations(regionId, period);
   const trimmed = draft.trim();
   const pending = save.isPending || remove.isPending;
@@ -90,16 +92,22 @@ export function ReportingNotePanel({
             size="sm"
             variant="outline"
             disabled={pending}
-            onClick={() => {
-              if (window.confirm("Hapus catatan ini?")) {
-                remove.mutate(undefined, { onSuccess: () => setDraft("") });
-              }
-            }}
+            onClick={() => setConfirmOpen(true)}
           >
             {remove.isPending ? "Menghapus…" : "Hapus"}
           </Button>
         )}
       </div>
+      <ConfirmDialog
+        open={confirmOpen}
+        title="Hapus catatan ini?"
+        description="Catatan akan dihapus permanen."
+        onCancel={() => setConfirmOpen(false)}
+        onConfirm={() => {
+          setConfirmOpen(false);
+          remove.mutate(undefined, { onSuccess: () => setDraft("") });
+        }}
+      />
     </form>
   );
 }

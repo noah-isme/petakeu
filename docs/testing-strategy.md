@@ -152,7 +152,6 @@ pnpm --filter @petakeu/server test --coverage
 |--------|-----------|---------------|
 | `Legend` | `Legend.test.tsx` | Quantile labels, empty state |
 | `hooks/useChoropleth` | (planned) | Fetching, caching, error states |
-| `hooks/useRegionSummary` | (planned) | Fetching, public mode, params |
 | `hooks/useUploads` | (planned) | Polling, status transitions |
 | `hooks/useReportJobs` | (planned) | Polling, expiration |
 | `lib/format` | (planned) | Currency, numbers, dates |

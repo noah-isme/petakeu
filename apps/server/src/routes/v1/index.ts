@@ -15,6 +15,7 @@ import { approvalRouter } from './approvals';
 import { regionAliasRouter } from './region-aliases';
 import { metaRouter } from './meta';
 import { savedViewRouter } from './saved-views';
+import { reportTemplateRouter } from './report-templates';
 import { meRouter } from './me';
 import { regionScopeRouter } from './region-scopes';
 
@@ -35,5 +36,6 @@ apiRouter.use('/analytics', analyticsRouter);
 apiRouter.use('/approvals', approvalRouter);
 apiRouter.use('/meta', metaRouter);
 apiRouter.use('/saved-views', savedViewRouter);
+apiRouter.use('/report-templates', reportTemplateRouter);
 apiRouter.use('/me', meRouter);
 apiRouter.use('/admin/region-scopes', regionScopeRouter);

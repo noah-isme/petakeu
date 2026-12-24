@@ -6,8 +6,46 @@ export function formatCurrency(value: number): string {
   }).format(value);
 }
 
-export function formatNumber(value: number): string {
-  return new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 }).format(value);
+/** "16.840.000" with up to `digits` fraction digits (default 0). */
+export function formatNumber(value: number, { digits = 0 }: { digits?: number } = {}): string {
+  return new Intl.NumberFormat("id-ID", { maximumFractionDigits: digits }).format(value);
+}
+
+type DateInput = string | Date | null | undefined;
+
+function toValidDate(value: DateInput): Date | null {
+  if (value === null || value === undefined || value === "") return null;
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+const dateTimeFormatter = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" });
+const dateFormatter = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium" });
+const dateLongFormatter = new Intl.DateTimeFormat("id-ID", { dateStyle: "long" });
+const timeFormatter = new Intl.DateTimeFormat("id-ID", { timeStyle: "short" });
+
+/** "12 Agu 2026, 08.00"; nilai kosong atau tidak valid menjadi "—". */
+export function formatDateTime(value: DateInput): string {
+  const date = toValidDate(value);
+  return date ? dateTimeFormatter.format(date) : "—";
+}
+
+/** "12 Agu 2026"; nilai kosong atau tidak valid menjadi "—". */
+export function formatDate(value: DateInput): string {
+  const date = toValidDate(value);
+  return date ? dateFormatter.format(date) : "—";
+}
+
+/** "25 Oktober 2026" (surat); nilai kosong atau tidak valid menjadi "—". */
+export function formatDateLong(value: DateInput): string {
+  const date = toValidDate(value);
+  return date ? dateLongFormatter.format(date) : "—";
+}
+
+/** "08.00"; nilai kosong atau tidak valid menjadi "—". */
+export function formatTime(value: DateInput): string {
+  const date = toValidDate(value);
+  return date ? timeFormatter.format(date) : "—";
 }
 
 const COMPACT_UNITS: ReadonlyArray<{ threshold: number; suffix: string }> = [

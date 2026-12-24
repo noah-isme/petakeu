@@ -1,12 +1,57 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-brand-primary: #044e3a;
+  --color-brand-primary-hover: #066149;
+  --color-brand-primary-active: #033b2c;
+  --color-brand-secondary: #047857;
+  --color-info: #0284c7;
+  --color-chart-grid: #e2e8f0;
+  --color-chart-axis: #64748b;
+  --color-chart-axis-strong: #475569;
+  --color-chart-tooltip-border: #cbd5e1;
+  --color-chart-actual: #10b981;
+  --color-chart-actual-strong: #059669;
+  --color-chart-target: #8b5cf6;
+  --color-chart-target-soft: #c4b5fd;
+}
 
 :root {
   --color-bg: #f3f4f6;
   --color-surface: #ffffff;
   --color-surface-border: #e5e7eb;
-  --color-emerald-primary: #044e3a;
-  --color-emerald-accent: #10b981;
+  --color-emerald-primary: var(--color-brand-primary);
+  --color-emerald-accent: var(--color-chart-actual);
   --color-emerald-light: #e6f4f1;
+}
+
+/* Dark mode: `@theme` tokens are ordinary custom properties, so this class-scoped override wins at
+ * runtime for both utilities (`bg-brand-primary`) and `var(--color-chart-*)` in charts and the map.
+ * Keep the surface values aligned with the `.dark` block in theme.css. */
+.dark {
+  --color-brand-primary: #065f46;
+  --color-brand-primary-hover: #047857;
+  --color-brand-primary-active: #064e3b;
+  --color-brand-secondary: #047857;
+  --color-info: #38bdf8;
+  --color-chart-grid: #334155;
+  --color-chart-axis: #94a3b8;
+  --color-chart-axis-strong: #cbd5e1;
+  --color-chart-tooltip-border: #475569;
+  --color-chart-actual: #34d399;
+  --color-chart-actual-strong: #10b981;
+  --color-chart-target: #a78bfa;
+  --color-chart-target-soft: #7c3aed;
+  --color-bg: #020617;
+  --color-surface: #0f172a;
+  --color-surface-border: #1e293b;
+  --color-emerald-light: #064e3b;
+  color-scheme: dark;
+}
+
+.dark body {
+  color: #e2e8f0;
 }
 
 body {
@@ -23,6 +68,11 @@ body {
   color: #475569 !important;
 }
 
+/* On dark surfaces the light-mode darkening above would drop contrast, so restore slate-400. */
+.dark :where(.text-slate-400) {
+  color: #94a3b8 !important;
+}
+
 /* Keep keyboard focus visible even where a component's visual design removes
  * the browser outline.  This is intentionally global so dynamically mounted
  * route content and the mobile navigation drawer share the same indicator. */
@@ -30,6 +80,10 @@ body {
   outline: 3px solid #0f766e !important;
   outline-offset: 3px;
   transition: none !important;
+}
+
+.dark :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline-color: #2dd4bf !important;
 }
 
 /* A user preference must also win over decorative dashboard motion. */

@@ -700,6 +700,8 @@ async function buildOverview(params: AnalyticsOverviewParams): Promise<Analytics
       nationalTotal: totalActual,
       momGrowth: percentageChange(totalActual, previousMonthTotal),
       reportingCoverage: percentageOf(reportedRegencies, expectedRegencies),
+      reportingExpected: expectedRegencies,
+      reportingSubmitted: reportedRegencies,
       outlierRegions: buildOutliers(regionalRows),
     },
     monthlyTrend: buildMonthlyTrend(trendResult.rows),

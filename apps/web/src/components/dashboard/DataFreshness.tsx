@@ -1,41 +1,125 @@
 import * as Tooltip from "@radix-ui/react-tooltip";
+import classNames from "clsx";
 import { Clock } from "lucide-react";
 
+import { appConfig } from "../../config/app";
+import { hasMinimumRouteRole } from "../../config/routes";
+import { useAnalytics } from "../../hooks/useAnalytics";
 import { useFreshness } from "../../hooks/useFreshness";
 import { formatUpdatedAt } from "../analytics/analytics-utils";
 
+import type { UserRole } from "../../lib/auth";
+import type { AnalyticsKpis } from "../../types/analytics";
+
 const REFRESH_NOTE = "Tampilan diperbarui otomatis setiap 15 menit";
 
-/** "Data per …" chip: when the displayed data last changed (`GET /meta/freshness`). */
-export function DataFreshness() {
+/** Below this share of reporting kab/kota the coverage badge warns. */
+export const COVERAGE_WARN_THRESHOLD = 80;
+
+export type CoverageBadge =
+  | { kind: "empty"; label: string }
+  | { kind: "incomplete"; label: string; title?: string };
+
+/**
+ * Coverage badge rules: no badge without an expected count (null/0) or at/above the threshold;
+ * a neutral "Belum ada data" when nothing was submitted (never "0%"); amber below the threshold.
+ */
+export function coverageBadgeFor(
+  kpis: Pick<AnalyticsKpis, "activeReportingCoverage" | "reportingExpected" | "reportingSubmitted"> | undefined
+): CoverageBadge | null {
+  const expected = kpis?.reportingExpected;
+  if (expected === null || expected === undefined || expected <= 0) return null;
+  const submitted = kpis?.reportingSubmitted;
+  if (submitted === 0) return { kind: "empty", label: "Belum ada data" };
+
+  const coverage =
+    kpis?.activeReportingCoverage ?? (submitted === null || submitted === undefined ? null : (submitted / expected) * 100);
+  if (coverage === null || !Number.isFinite(coverage) || coverage <= 0 || coverage >= COVERAGE_WARN_THRESHOLD) {
+    return null;
+  }
+  // Floor so a value just under the threshold never reads as "80%".
+  const percent = Math.floor(coverage);
+  return {
+    kind: "incomplete",
+    label: `Data belum lengkap (${percent}%)`,
+    ...(submitted === null || submitted === undefined ? {} : { title: `${submitted}/${expected} kab/kota sudah melapor` })
+  };
+}
+
+interface DataFreshnessProps {
+  /** Selected month (YYYY-MM); the coverage badge is only computed for a known period. */
+  period?: string;
+  role?: UserRole | null;
+}
+
+/**
+ * "Data per …" chip: when the displayed data last changed (`GET /meta/freshness`), plus a
+ * coverage badge for the selected period from `/analytics/overview` (viewer+, not in public mode).
+ */
+export function DataFreshness({ period, role = null }: DataFreshnessProps) {
   const freshness = useFreshness();
   const dataAsOf = freshness.data?.dataAsOf ?? null;
   const label = dataAsOf ? `Data per ${formatUpdatedAt(dataAsOf)}` : "Data per —";
 
+  const coverageEnabled = Boolean(period) && !appConfig.publicMode && hasMinimumRouteRole(role, "viewer");
+  // Same params (and therefore query key) as MapPage/ReportsPage, so this is normally a cache hit.
+  const analytics = useAnalytics(
+    { period, from: period, to: period, provinceIds: [], ranking: "total", amountBasis: "gross" },
+    { enabled: coverageEnabled }
+  );
+  const coverageReady = coverageEnabled && analytics.isSuccess && !analytics.isPlaceholderData;
+  const badge = coverageReady ? coverageBadgeFor(analytics.data?.kpis) : null;
+
   return (
-    <Tooltip.Provider delayDuration={200}>
-      <Tooltip.Root>
-        <Tooltip.Trigger asChild>
+    <div className="inline-flex items-center gap-2">
+      <Tooltip.Provider delayDuration={200}>
+        <Tooltip.Root>
+          <Tooltip.Trigger asChild>
+            <span
+              tabIndex={0}
+              data-testid="data-freshness"
+              aria-label={`${label}. ${REFRESH_NOTE}`}
+              className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] font-semibold text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400"
+            >
+              <Clock className="h-3.5 w-3.5 text-slate-400 dark:text-slate-500" aria-hidden="true" />
+              {label}
+            </span>
+          </Tooltip.Trigger>
+          <Tooltip.Portal>
+            <Tooltip.Content
+              sideOffset={6}
+              className="z-[9999] rounded-xl bg-slate-900 px-3 py-2 text-[11px] font-medium text-white shadow-lg dark:bg-slate-100 dark:text-slate-900"
+            >
+              {REFRESH_NOTE}
+              <Tooltip.Arrow className="fill-slate-900 dark:fill-slate-100" />
+            </Tooltip.Content>
+          </Tooltip.Portal>
+        </Tooltip.Root>
+      </Tooltip.Provider>
+
+      {badge && (
+        <span
+          role="status"
+          data-testid="coverage-badge"
+          data-kind={badge.kind}
+          title={badge.kind === "incomplete" ? badge.title : undefined}
+          className={classNames(
+            "inline-flex items-center gap-1.5 rounded-full sm:border sm:px-2.5 sm:py-1 text-[11px] font-bold",
+            badge.kind === "incomplete"
+              ? "sm:border-amber-300 sm:bg-amber-50 text-amber-900 dark:sm:border-amber-700 dark:sm:bg-amber-900/30 dark:text-amber-300"
+              : "sm:border-slate-200 sm:bg-slate-50 text-slate-600 dark:sm:border-slate-700 dark:sm:bg-slate-800 dark:text-slate-400"
+          )}
+        >
           <span
-            tabIndex={0}
-            data-testid="data-freshness"
-            aria-label={`${label}. ${REFRESH_NOTE}`}
-            className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] font-semibold text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400"
-          >
-            <Clock className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
-            {label}
-          </span>
-        </Tooltip.Trigger>
-        <Tooltip.Portal>
-          <Tooltip.Content
-            sideOffset={6}
-            className="z-[9999] rounded-xl bg-slate-900 px-3 py-2 text-[11px] font-medium text-white shadow-lg dark:bg-slate-100 dark:text-slate-900"
-          >
-            {REFRESH_NOTE}
-            <Tooltip.Arrow className="fill-slate-900 dark:fill-slate-100" />
-          </Tooltip.Content>
-        </Tooltip.Portal>
-      </Tooltip.Root>
-    </Tooltip.Provider>
+            className={classNames(
+              "h-2.5 w-2.5 shrink-0 rounded-full sm:h-2 sm:w-2",
+              badge.kind === "incomplete" ? "bg-amber-500" : "bg-slate-400"
+            )}
+            aria-hidden="true"
+          />
+          <span className="sr-only sm:not-sr-only">{badge.label}</span>
+        </span>
+      )}
+    </div>
   );
 }

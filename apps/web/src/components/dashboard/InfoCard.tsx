@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { ArrowUpRight, Building2, Calculator, ChevronDown, ChevronUp, Percent, TrendingUp } from "lucide-react";
 
+import { formatCurrency } from "../../lib/format";
+
 interface InfoCardProps {
   regionName: string;
   value: string;
@@ -12,9 +14,6 @@ interface InfoCardProps {
   restricted?: boolean;
 }
 
-const formatIDR = (num: number) =>
-  new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(num);
-
 export function InfoCard({ regionName, value, trend, description, rawAmount, restricted = false }: InfoCardProps) {
   const [collapsed, setCollapsed] = useState(false);
 
@@ -23,22 +22,22 @@ export function InfoCard({ regionName, value, trend, description, rawAmount, res
   const splitText = (share: number): string => {
     if (nothingSelected) return "—";
     if (restricted) return "Data terbatas";
-    if (typeof rawAmount === "number" && Number.isFinite(rawAmount)) return formatIDR(Math.round(rawAmount * share));
+    if (typeof rawAmount === "number" && Number.isFinite(rawAmount)) return formatCurrency(Math.round(rawAmount * share));
     return "—";
   };
   const displayValue = nothingSelected ? "—" : restricted ? "Data terbatas" : value;
 
   return (
-    <div className="bg-white border border-slate-200/80 w-full max-w-sm rounded-3xl p-5 shadow-lg transition-all duration-300">
+    <div className="bg-white border border-slate-200/80 w-full max-w-sm rounded-3xl p-5 shadow-lg transition-all duration-300 dark:border-slate-700 dark:bg-slate-900">
       {/* Card Header with Collapse Toggle */}
-      <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+      <div className="flex items-center justify-between border-b border-slate-100 pb-3 dark:border-slate-800">
         <div className="flex items-center gap-3">
           <div className="flex h-9 w-9 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-700 border border-emerald-200/60 shadow-xs">
             <Building2 className="h-4 w-4" />
           </div>
           <div>
             <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 font-['Outfit']">Wilayah Dipilih</p>
-            <h2 className="text-base font-black tracking-tight text-slate-900 font-['Outfit'] truncate max-w-[180px]">{regionName}</h2>
+            <h2 className="text-base font-black tracking-tight text-slate-900 font-['Outfit'] truncate max-w-[180px] dark:text-slate-100">{regionName}</h2>
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -49,7 +48,7 @@ export function InfoCard({ regionName, value, trend, description, rawAmount, res
           <button
             type="button"
             onClick={() => setCollapsed(!collapsed)}
-            className="rounded-xl border border-slate-200 bg-slate-50 p-1.5 text-slate-500 hover:text-slate-900 transition"
+            className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-500 hover:text-slate-900 transition dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:text-white"
             aria-label={collapsed ? "Buka rincian" : "Tutup rincian"}
           >
             {collapsed ? <ChevronDown className="h-4 w-4" /> : <ChevronUp className="h-4 w-4" />}
@@ -60,9 +59,9 @@ export function InfoCard({ regionName, value, trend, description, rawAmount, res
       {!collapsed && (
         <>
           {/* Main Realization Amount */}
-          <div className="mt-4 space-y-1 rounded-2xl border border-slate-100 bg-slate-50/80 p-3.5">
+          <div className="mt-4 space-y-1 rounded-2xl border border-slate-100 bg-slate-50/80 p-3.5 dark:border-slate-800 dark:bg-slate-800/60">
             <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Total Realisasi Anggaran</p>
-            <div className="text-xl font-black text-slate-900 tracking-tight font-['JetBrains_Mono']">
+            <div className="text-xl font-black text-slate-900 tracking-tight font-['JetBrains_Mono'] tabular-nums dark:text-slate-100">
               {displayValue}
             </div>
           </div>
@@ -99,7 +98,7 @@ export function InfoCard({ regionName, value, trend, description, rawAmount, res
           )}
 
           {description && (
-            <p className="mt-3 text-[11px] text-slate-500 leading-relaxed border-t border-slate-100 pt-2.5">
+            <p className="mt-3 text-[11px] text-slate-500 leading-relaxed border-t border-slate-100 pt-2.5 dark:border-slate-800 dark:text-slate-400">
               {description}
             </p>
           )}

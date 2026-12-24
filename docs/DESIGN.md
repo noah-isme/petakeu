@@ -20,13 +20,13 @@ Petakeu is an executive-grade spatial & fiscal monitoring platform for regional 
 ┌────────────────────────────────────────────────────────────────────────────────┐
 │ Canvas Background (#f3f4f6)                                                     │
 │  ┌──────────────────────────────────────────────────────────────────────────┐  │
-│  │ Main Layout Shell (#fcfdfe, rounded-[32px], border-slate-200/60)         │  │
+│  │ App Shell (#fcfdfe, rounded-[32px], border-slate-200/60)         │  │
 │  │  ┌──────────────┬─────────────────────────────────────────────────────┐  │  │
 │  │  │ Sidebar      │ Topbar Header (Search ⌘K, Telemetry, User Chip)     │  │  │
 │  │  │ (256px/64px) ├─────────────────────────────────────────────────────┤  │  │
 │  │  │              │ Workspace Grid / Screen Content                     │  │  │
 │  │  │              │  ┌────────────────────┐  ┌───────────────────────┐  │  │  │
-│  │  │              │  │ StatCard           │  │ AnimatedCard          │  │  │  │
+│  │  │              │  │ KPI Card           │  │ Content Card          │  │  │  │
 │  │  │              │  │ (white, r-24px)    │  │ (white, r-24px)       │  │  │  │
 │  │  │              │  └────────────────────┘  └───────────────────────┘  │  │  │
 │  │  └──────────────┴─────────────────────────────────────────────────────┘  │  │
@@ -126,64 +126,26 @@ font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consol
 
 ## 4. Component Library
 
-### 4.1 StatCard Component
+### 4.1 Cards and KPI Tiles
 
-Displays high-level KPI summaries with icon containers, trend pill indicators, and background gradient accents.
+KPI tiles and content containers are composed from the `Card` primitive
+(`components/ui/card.tsx`) and `Badge`; currency values render through `<Rupiah>`
+(see `UI-DESIGN-SYSTEM.md`).
 
-```tsx
-export interface StatCardProps {
-  title: string;
-  value: string;
-  subvalue?: string;
-  description?: string;
-  icon: React.ReactNode;
-  variant?: "success" | "warning" | "danger" | "info" | "purple" | "forest";
-  trend?: {
-    value: number; // e.g. 12.5 for +12.5%
-    label?: string; // e.g. "vs bulan lalu"
-    isPositive?: boolean;
-  };
-  className?: string;
-}
-```
-
-```
-┌─────────────────────────────────────────────────────────────────┐
-│ [Icon Container]                            [ +12.5% YoY ↑ ]    │
-│ Total Realisasi (Gross)                                         │
-│ Rp 34.000.000.000                                              │
-│ Setoran 85%: Rp 28.900M | Pemprov 15%: Rp 5.100M               │
-└─────────────────────────────────────────────────────────────────┘
-```
-
-#### Visual Variants
-
-- `forest`: Background `bg-gradient-to-br from-[#044e3a] to-[#022c21]`, text `text-white`, accent `text-emerald-400`. Used for top-level fiscal summary.
-- `success`: Background `bg-white`, border `border-slate-100`, icon wrapper `bg-emerald-50 text-[#10b981]`, trend pill `bg-emerald-100 text-[#044e3a]`.
-- `warning`: Background `bg-white`, border `border-slate-100`, icon wrapper `bg-amber-50 text-amber-600`, trend pill `bg-amber-100 text-amber-800`.
-- `danger`: Background `bg-white`, border `border-slate-100`, icon wrapper `bg-rose-50 text-rose-600`, trend pill `bg-rose-100 text-rose-800`.
-- `info`: Background `bg-white`, border `border-slate-100`, icon wrapper `bg-sky-50 text-sky-600`, trend pill `bg-sky-100 text-sky-800`.
-- `purple`: Background `bg-white`, border `border-slate-100`, icon wrapper `bg-violet-50 text-violet-600`, trend pill `bg-violet-100 text-violet-800`.
+- **Default Class**: `rounded-[24px] bg-white border border-slate-100 p-6 shadow-xs`
+- **Top-level fiscal summary**: `bg-gradient-to-br from-[#044e3a] to-[#022c21]`, `text-white`, accent `text-emerald-400`.
+- **Semantic accents**: icon wrapper and trend pill use the semantic palette (Section 2.3).
 
 ---
 
-### 4.2 AnimatedCard Component
+### 4.2 Shared Interaction Patterns
 
-Standard container element with smooth lift micro-animations, border styling, and optional glow effect on hover or focus.
-
-```tsx
-export interface AnimatedCardProps extends React.HTMLAttributes<HTMLDivElement> {
-  hover?: boolean; // Enables -translate-y-1 hover lift
-  glow?: boolean; // Enables emerald/slate ambient glow ring
-  children: React.ReactNode;
-}
-```
-
-#### Styling Specifications
-
-- **Default Class**: `rounded-[24px] bg-white border border-slate-100 p-6 shadow-xs transition-all duration-200 ease-out`
-- **Hover Lift State**: `hover:-translate-y-1 hover:shadow-md hover:border-slate-200`
-- **Glow Variant**: `hover:ring-2 hover:ring-[#10b981]/20 hover:border-[#10b981]/40`
+- **ConfirmDialog**: every consequential admin action (publish/lock/unlock a period, save a target, save region scopes, delete an alias) asks for confirmation through `ConfirmDialog` before the mutation fires. Saving an empty region-scope set states that the user becomes unrestricted.
+- **Region table toggle**: the map dashboard offers a **Peta | Tabel** toggle. "Tabel" renders the same regions as an accessible table (`components/map/RegionTable.tsx`) as an alternative to the choropleth.
+- **Chart table fallback**: charts expose their underlying data as a table for keyboard and screen-reader users and for dense comparison.
+- **Toast accessibility**: toasts are raised with `useToast()`; success and info use `role="status"`, errors use `role="alert"`. The container is an `aria-live` region.
+- **Query states**: loading, empty and error states use `QueryState` instead of ad-hoc strings.
+- **Dark mode**: class-based (`dark` on `<html>`, persisted as `petakeu-theme`). Tokens, charts, map tiles (`VITE_MAP_TILE_URL_DARK`), the shell and `components/ui/` are covered; a page-level `dark:` sweep remains.
 
 ---
 
@@ -294,7 +256,7 @@ The main dashboard acts as the primary executive workspace, placing the interact
   4. _Coverage Spasial_: Sky info card, number of active spatial regions reporting data.
 - **Leaflet Choropleth Map**:
   - Hover tooltip shows region name, province, Gross, Net 85%, Cut 15%, and target achievement percentage.
-  - Clicking a region boundary triggers the `RegionDetailPanel` sliding drawer from the right.
+  - Selecting a region (by clicking its boundary or a quick-region pill) on the `/map` page (`MapPage`) highlights it and focuses the map on that region.
 - **Side Widgets Stack**:
   - _FiscalView_: Mini leaderboard of top 5 highest performing regencies/cities.
   - _DefisitWatch_: Alarm list of regions failing to meet minimum monthly fiscal thresholds.
@@ -602,11 +564,9 @@ export function cn(...inputs: ClassValue[]) {
 apps/web/src/
 ├── components/
 │   ├── ui/                   # Reusable primitive UI design tokens & controls
-│   │   ├── animated-card.tsx
 │   │   ├── badge.tsx
 │   │   ├── button.tsx
 │   │   ├── card.tsx
-│   │   ├── stat-card.tsx
 │   │   └── tabs.tsx
 │   ├── dashboard/            # Executive workspace & map widgets
 │   │   ├── InfoCard.tsx
@@ -614,24 +574,14 @@ apps/web/src/
 │   │   ├── Sidebar.tsx
 │   │   ├── ToastContainer.tsx
 │   │   └── Topbar.tsx
-│   ├── filters/              # Period & Map state controls
-│   │   ├── MapModeToggle.tsx
-│   │   └── PeriodSelector.tsx
-│   ├── admin/                # Upload & report processing components
-│   │   ├── ReportJobsList.tsx
-│   │   ├── UploadForm.tsx
-│   │   └── UploadsTable.tsx
-│   ├── MapView.tsx           # Leaflet choropleth engine
-│   ├── LeftSidebar.tsx
-│   └── RegionDetailPanel.tsx # Spatial drawer panel
+│   └── filters/              # Map state controls
+│       └── MapModeToggle.tsx
 ├── layouts/
-│   ├── AppLayout.tsx         # Outer shell container
-│   └── MainLayout.tsx
+│   └── AppLayout.tsx         # Outer shell container
 └── pages/
     ├── MapPage.tsx           # Main Spatial Dashboard
     ├── UploadPage.tsx        # Import & validation workflow
-    ├── ReportsPage.tsx       # Export job runner
-    └── AdminDashboard.tsx    # Management overview
+    └── ReportsPage.tsx       # Export job runner
 ```
 
 ---

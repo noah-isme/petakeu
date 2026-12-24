@@ -1,10 +1,15 @@
 import { useMemo, useState, type FormEvent } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { AlertTriangle, MapPinned, RefreshCw, X } from "lucide-react";
+import { AlertTriangle, MapPinned, X } from "lucide-react";
 
 import { ApiHttpError } from "../../api/client";
+import { ConfirmDialog } from "../../components/ui/ConfirmDialog";
+import { QueryState, queryStateProps } from "../../components/ui/QueryState";
 import { useRegions } from "../../hooks/useRegions";
 import { useRegionScopes, useReplaceRegionScopes, useUserRegionScopes } from "../../hooks/useRegionScopes";
+import { useToast } from "../../hooks/useToast";
+import { formatDateTime } from "../../lib/format";
+import { useUrlFilters } from "../../lib/url-filters";
 
 import type { Region } from "../../types/region";
 import type { RegionScopeUser, ScopeRegion } from "../../types/scope";
@@ -21,13 +26,6 @@ export function unscopedWarning(count: number): string {
 function errorText(error: unknown, fallback: string): string {
   if (error instanceof ApiHttpError && error.status === 403) return "Anda tidak berwenang mengatur cakupan wilayah.";
   return error instanceof Error && error.message ? error.message : fallback;
-}
-
-function formatLastSeen(value: string | null): string {
-  if (!value) return "—";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "—";
-  return new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" }).format(date);
 }
 
 function ScopeBadge({ user }: { user: RegionScopeUser }) {
@@ -54,18 +52,24 @@ function ScopeBadge({ user }: { user: RegionScopeUser }) {
   );
 }
 
-function ScopeDrawer({ userSub, onClose }: { userSub: string; onClose: () => void }) {
+function ScopeDrawer({ userSub, onClose: onCloseDrawer }: { userSub: string; onClose: () => void }) {
   const detailQuery = useUserRegionScopes(userSub);
   const replace = useReplaceRegionScopes();
   const provincesQuery = useRegions({ level: "province", pageSize: REGION_PAGE_SIZE });
-  const [provinceFilter, setProvinceFilter] = useState("");
+  const { addToast } = useToast();
+  const [{ prov: provinceFilter }, setUrlFilters] = useUrlFilters({ prov: { default: "" } });
+  const setProvinceFilter = (value: string) => setUrlFilters({ prov: value });
+  const onClose = () => {
+    setUrlFilters({ prov: "" });
+    onCloseDrawer();
+  };
+  const [confirming, setConfirming] = useState(false);
   const regenciesQuery = useRegions(
     { level: "regency", parent: provinceFilter || undefined, pageSize: REGION_PAGE_SIZE },
     { enabled: Boolean(provinceFilter) }
   );
   // `null` = not edited yet: show the stored set.
   const [draft, setDraft] = useState<Map<string, string> | null>(null);
-  const [error, setError] = useState<string | null>(null);
 
   const stored = useMemo(
     () => new Map((detailQuery.data?.regions ?? []).map((region: ScopeRegion) => [region.regionId, region.name])),
@@ -97,19 +101,31 @@ function ScopeDrawer({ userSub, onClose }: { userSub: string; onClose: () => voi
     setDraft(next);
   };
 
+  const selectedCount = selected.size;
+  const unrestricted = selectedCount === 0;
+
   const save = () => {
-    setError(null);
     replace.mutate(
       { userSub, regionIds: [...selected.keys()] },
       {
-        onSuccess: () => onClose(),
-        onError: (err) => setError(errorText(err, "Gagal menyimpan cakupan wilayah."))
+        onSuccess: () => {
+          addToast("success", unrestricted ? "Cakupan dihapus; pengguna dapat mengakses semua wilayah." : `Cakupan wilayah disimpan (${selectedCount} wilayah).`);
+          setConfirming(false);
+          onClose();
+        },
+        onError: (err) => {
+          setConfirming(false);
+          addToast("error", errorText(err, "Gagal menyimpan cakupan wilayah."));
+        }
       }
     );
   };
 
+  // The drawer is a modal Radix dialog, which makes everything outside it inert; hide it while the
+  // confirmation is open (state lives in this component, so the draft survives).
   return (
-    <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
+    <>
+    <Dialog.Root open={!confirming} onOpenChange={(open) => !open && onClose()}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-[9998] bg-slate-900/40" />
         <Dialog.Content className="fixed inset-y-0 right-0 z-[9999] flex w-[min(100vw,520px)] flex-col overflow-y-auto border-l border-slate-200 bg-white p-6 shadow-xl">
@@ -125,11 +141,13 @@ function ScopeDrawer({ userSub, onClose }: { userSub: string; onClose: () => voi
 
           <section className="mt-4" aria-labelledby="scope-current-title">
             <h3 id="scope-current-title" className="text-xs font-bold uppercase text-slate-500">Wilayah terpilih</h3>
-            {detailQuery.isLoading ? (
-              <p className="mt-2 text-xs text-slate-500" role="status">Memuat cakupan…</p>
-            ) : detailQuery.isError ? (
-              <p className="mt-2 text-xs text-rose-700" role="alert">Gagal memuat cakupan pengguna ini.</p>
-            ) : selected.size === 0 ? (
+            <QueryState
+              {...queryStateProps(detailQuery, false)}
+              compact
+              loadingLabel="Memuat cakupan…"
+              errorTitle="Gagal memuat cakupan pengguna ini."
+            >
+            {selected.size === 0 ? (
               <p className="mt-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-bold text-amber-900" data-testid="drawer-unscoped">
                 Tidak ada wilayah dipilih: pengguna ini tidak dibatasi dan dapat mengubah data semua wilayah.
               </p>
@@ -145,6 +163,7 @@ function ScopeDrawer({ userSub, onClose }: { userSub: string; onClose: () => voi
                 ))}
               </ul>
             )}
+            </QueryState>
           </section>
 
           <fieldset className="mt-5">
@@ -198,18 +217,12 @@ function ScopeDrawer({ userSub, onClose }: { userSub: string; onClose: () => voi
             )}
           </fieldset>
 
-          {error && (
-            <p className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800" role="alert">
-              {error}
-            </p>
-          )}
-
           <div className="mt-auto flex justify-end gap-2 pt-6">
             <Dialog.Close className="rounded-full border border-slate-300 px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50">Batal</Dialog.Close>
             <button
               type="button"
-              onClick={save}
-              disabled={replace.isPending || detailQuery.isLoading}
+              onClick={() => setConfirming(true)}
+              disabled={replace.isPending || detailQuery.isLoading || detailQuery.isError}
               className="rounded-full bg-emerald-700 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-50"
             >
               {replace.isPending ? "Menyimpan…" : "Simpan"}
@@ -218,6 +231,21 @@ function ScopeDrawer({ userSub, onClose }: { userSub: string; onClose: () => voi
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
+    <ConfirmDialog
+      open={confirming}
+      title={unrestricted ? "Beri akses semua wilayah?" : `Simpan cakupan (${selectedCount} wilayah)?`}
+      description={
+        unrestricted
+          ? "Tanpa wilayah terpilih, pengguna ini akan melihat dan dapat mengubah data semua wilayah. Lanjutkan?"
+          : `Pengguna hanya dapat mengunggah, mengoreksi, dan mengonfirmasi data untuk ${selectedCount} wilayah terpilih.`
+      }
+      confirmLabel={unrestricted ? "Ya, akses semua wilayah" : "Simpan"}
+      destructive={unrestricted}
+      pending={replace.isPending}
+      onConfirm={save}
+      onCancel={() => setConfirming(false)}
+    />
+    </>
   );
 }
 
@@ -288,27 +316,14 @@ export function RegionScopesPage() {
         </form>
 
         <div className="mt-5">
-          {scopesQuery.isError ? (
-            <div className="flex items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-800" role="alert">
-              <span>{errorText(scopesQuery.error, "Gagal memuat daftar cakupan wilayah.")}</span>
-              <button
-                type="button"
-                onClick={() => void scopesQuery.refetch()}
-                className="inline-flex items-center gap-1 rounded-full border border-rose-300 bg-white px-3 py-1 font-bold"
-              >
-                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                Coba lagi
-              </button>
-            </div>
-          ) : scopesQuery.isLoading ? (
-            <p className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-500" role="status">
-              Memuat daftar pengguna…
-            </p>
-          ) : users.length === 0 ? (
-            <p className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-500">
-              Belum ada pengguna yang tercatat. Gunakan isian ID pengguna di atas.
-            </p>
-          ) : (
+          <QueryState
+            {...queryStateProps(scopesQuery, users.length === 0)}
+            error={scopesQuery.isError ? new Error(errorText(scopesQuery.error, "Periksa koneksi lalu coba lagi.")) : undefined}
+            loadingLabel="Memuat daftar pengguna…"
+            errorTitle="Gagal memuat daftar cakupan wilayah."
+            emptyTitle="Belum ada pengguna yang tercatat."
+            emptyDescription="Gunakan isian ID pengguna di atas."
+          >
             <div className="overflow-x-auto rounded-2xl border border-slate-200" tabIndex={0} aria-label="Tabel cakupan wilayah pengguna">
               <table className="w-full min-w-[640px] text-left text-xs">
                 <thead className="border-b border-slate-200 bg-slate-100/80 font-bold uppercase text-slate-500">
@@ -324,7 +339,7 @@ export function RegionScopesPage() {
                     <tr key={user.userSub} data-testid="scope-row" data-user-sub={user.userSub}>
                       <th scope="row" className="break-all px-4 py-3 font-bold text-slate-900">{user.userSub}</th>
                       <td className="px-4 py-3"><ScopeBadge user={user} /></td>
-                      <td className="px-4 py-3">{formatLastSeen(user.lastSeenAt)}</td>
+                      <td className="px-4 py-3">{formatDateTime(user.lastSeenAt)}</td>
                       <td className="px-4 py-3">
                         <button
                           type="button"
@@ -340,7 +355,7 @@ export function RegionScopesPage() {
                 </tbody>
               </table>
             </div>
-          )}
+          </QueryState>
         </div>
       </section>
       {editing && <ScopeDrawer key={editing} userSub={editing} onClose={() => setEditing(null)} />}

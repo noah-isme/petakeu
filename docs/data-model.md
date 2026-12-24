@@ -347,6 +347,20 @@ Each upload can have one workflow. Status transitions are strictly ordered:
 `draft` → `under_review` → `approved` → `published`. Every transition records
 the actor, role, notes, metadata, and timestamp in the append-only event table.
 
+**Personal data — `approval_workflow_events.metadata.submitterEmail`:** on
+`submit` events the metadata JSONB carries the submitter's e-mail address.
+
+- *Source:* the JWT `email` claim at submit time. The claim is unverified
+  client input, so it is validated with `isSafeEmailAddress` (single plain
+  address, at most 254 characters, no CR/LF) before it is stored and again
+  before it is used as a `to:` address.
+- *Purpose:* approval notifications only (`services/approval-notification-service.ts`):
+  the submitter is e-mailed when a review adds notes ("Catatan review"), on
+  approval and on publication. Addresses are never written to logs.
+- *Retention:* follows the `approval_workflow_events` table (append-only, no
+  separate expiry). No column or migration is involved; dev users created by
+  `AUTH_DISABLED` have no e-mail, so the key is simply absent.
+
 ---
 
 ### 9. Fiscal Period Lock
@@ -376,6 +390,18 @@ retained as append-only events so the current state can be audited.
 | `status_code` | `INTEGER` | | HTTP response status |
 | `ip_address` / `user_agent` | `TEXT` | | Request origin metadata |
 | `details` | `JSONB` | | Structured event metadata |
+
+Rows are written by `middleware/audit.ts` for every mutating request
+(`POST`/`PUT`/`PATCH`/`DELETE`) and by explicit `logAudit` calls. Reads
+(`GET /api/audit-logs`) are not audited, with one exception: the admin Excel
+export `GET /api/audit-logs/export` records itself as
+`event = 'audit_logs.export'`, `action = 'export'`, `resource = 'audit_logs'`,
+`details = { filters, rowCount, truncated, outcome }` where `outcome` is
+`completed`, `aborted` (client disconnected) or `failed`. The export orders by
+`(timestamp DESC, id DESC)` and pages with an id-based keyset cursor (the
+cursor's `timestamp` is re-read from the row, so microsecond ties are never
+skipped); `audit_logs_timestamp_idx` serves the scan. At most the 50,000 newest
+matching rows are exported (`truncated = true` when more exist).
 
 ---
 
@@ -408,6 +434,15 @@ Writes are audited (`event: 'reporting_note'`).
 
 **Table**: `saved_views` (migration 013) — `{ user_sub, page ('map'|'analytics'),
 name (1-80 chars), params JSONB }`, unique per `(user_sub, page, name)`.
+
+---
+
+### 13a. Report Template
+
+**Table**: `report_templates` (migration 009; ownership in migration 019) —
+`{ id, name, description, layout_config, branding_config, is_default, created_by,
+updated_by }`, name unique case-insensitively (`report_templates_name_lower_idx`).
+Shared library: read by `operator+`, written by `admin` only.
 
 ---
 
@@ -568,6 +603,8 @@ interface AnalyticsOverviewResponse {
     nationalTotal: number;
     momGrowth: number;
     reportingCoverage: number;
+    reportingExpected: number | null;  // regions expected to report
+    reportingSubmitted: number | null; // regions that submitted
     outlierRegions: unknown[];
   };
   monthlyTrend: unknown[];
@@ -590,6 +627,7 @@ interface RevenueTargetInput {
 // GET /api/approvals?status=&period=&page=&pageSize=   (operator, admin; scoped operators see in-scope uploads only)
 //   -> { data: ApprovalWorkflowListItem[]; total: number; page: number; pageSize: number }
 //   ApprovalWorkflowListItem = ApprovalWorkflow & { upload: { filename, createdBy, rowCount, confirmedAt } }
+// GET /api/approvals/uploads/:workflowId   (viewer+)
 // GET /api/approvals/periods/locks   (viewer+) -> { data: { period, lockedAt, lockedBy, reason? }[] }
 // POST /api/approvals/uploads/:uploadId/submit
 // POST /api/approvals/uploads/:workflowId/review
@@ -619,6 +657,11 @@ interface ApprovalReviewInput {
 // PUT    /api/admin/region-scopes/:userSub   (admin) body { regionIds: string[] } (0-200 UUIDs; [] clears)
 // GET    /api/meta/freshness   (any authenticated role, incl. public)
 //   -> { data: { dataAsOf: string | null; mvRefreshedAt: string | null; lastUploadId: string | null } }
+// GET    /api/meta/health   (viewer+) -> { data: SystemHealth } (200 or 503; details stripped)
+// GET    /api/report-templates      (operator+) -> { data: ReportTemplate[] }
+// POST   /api/report-templates      (admin) body { name, description?, layoutConfig, brandingConfig, isDefault? } -> 201; 409 on duplicate name
+// PUT    /api/report-templates/:id  (admin) -> 200
+// DELETE /api/report-templates/:id  (admin) -> 204
 // GET    /api/defisitwatch/alerts?since=<ISO>&limit=50   (viewer+)
 //   -> { data: { id, regionId, regionName, period, category, irf, reasons, createdAt }[] }
 ```
@@ -683,6 +726,7 @@ interface ApprovalReviewInput {
 | 1.4 (pending release) | Staged ingestion, canonical aliases, and source financial values (`007_staged_ingestion.sql`) |
 | 1.5 (pending release) | Persisted report-builder filters (`008_report_filters.sql`) |
 | 1.6 (pending release) | `report_jobs.requested_by` (`010`), `fiscal_alert_events` (`011`), `reporting_matrix_notes` (`012`), `saved_views` (`013`), `user_region_scopes` (`014`) |
+| 1.7 (pending release) | `report_templates` ownership columns and unique name index (`019`) |
 | 2.0 (future) | Historical boundary changes table and optional payment partitioning |
 
 ---

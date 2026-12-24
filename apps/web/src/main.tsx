@@ -4,6 +4,7 @@ import { BrowserRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import App from "./App";
+import { ToastProvider } from "./hooks/useToast";
 import "./styles/theme.css";
 import "./styles/global.css";
 import "leaflet/dist/leaflet.css";
@@ -53,8 +54,14 @@ async function bootstrap() {
   ReactDOM.createRoot(rootElement).render(
     <React.StrictMode>
       <QueryClientProvider client={queryClient}>
-        <BrowserRouter>
-          <App />
+        {/* No startTransition around navigations: in a transition React keeps the previous
+            route's DOM mounted and interactive (for up to ~1s while /map renders) even though
+            the URL has already changed, so clicks land on a page that is about to unmount.
+            Route chunks still show the per-route <Suspense> skeleton in App. */}
+        <BrowserRouter useTransitions={false}>
+          <ToastProvider>
+            <App />
+          </ToastProvider>
         </BrowserRouter>
       </QueryClientProvider>
     </React.StrictMode>

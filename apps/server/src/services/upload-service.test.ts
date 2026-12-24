@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { invalidateDefisitwatchCache } from "./defisitwatch-service";
 import { clearScopeCache } from "./scope-service";
-import { validateUploadRow } from "./upload-validation";
+import { normalizeAlias, validateUploadRow } from "./upload-validation";
 import {
   cancelUpload,
   confirmUpload,
@@ -10,6 +10,7 @@ import {
   getUpload,
   getUploadRows,
   listUploads,
+  updateRegionAlias,
   updateUploadRow,
 } from "./upload-service";
 
@@ -521,5 +522,67 @@ describe("region alias scope", () => {
       message: "Anda tidak memiliki akses untuk wilayah: Kota Bandung",
     });
     expect(query.mock.calls.some(([sql]) => String(sql).includes("INSERT INTO region_aliases"))).toBe(false);
+  });
+});
+
+describe("updateRegionAlias hardening", () => {
+  function mockAlias(updateImpl?: () => Promise<unknown>) {
+    query.mockImplementation(async (sql: string, params?: unknown[]) => {
+      const scoped = scopeAnswer(sql, params);
+      if (scoped) return scoped;
+      if (sql.includes("FROM region_aliases WHERE id = $1")) {
+        return { rows: [{ id: "al-1", alias: "Old", region_id: BANDUNG }] };
+      }
+      if (sql.includes("FROM regions WHERE id::text = $1 OR code_bps = $1")) {
+        return { rows: [{ id: BANDUNG, level: 2, parent_id: JABAR }] };
+      }
+      if (sql.includes("UPDATE region_aliases") && updateImpl) return updateImpl();
+      if (sql.includes("UPDATE region_aliases")) {
+        return { rows: [{ id: "al-1", alias: params?.[1], normalized_alias: params?.[2], region_id: BANDUNG, active: true }] };
+      }
+      return { rows: [] };
+    });
+  }
+
+  it.each([["   "], ["a".repeat(201)]])("rejects invalid alias with 400", async (alias) => {
+    mockAlias();
+    await expect(updateRegionAlias("al-1", { alias }, admin)).rejects.toMatchObject({ statusCode: 400 });
+    expect(query.mock.calls.some(([sql]) => String(sql).includes("UPDATE region_aliases"))).toBe(false);
+  });
+
+  it("rejects an alias with no normalisable characters with 400", async () => {
+    mockAlias();
+    await expect(updateRegionAlias("al-1", { alias: "!!!" }, admin)).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it("writes trimmed alias and normalised alias", async () => {
+    mockAlias();
+    await updateRegionAlias("al-1", { alias: "  Kota  Bdg " }, admin);
+    const call = query.mock.calls.find(([sql]) => String(sql).includes("UPDATE region_aliases"));
+    expect(call?.[1]?.[1]).toBe("Kota  Bdg");
+    expect(call?.[1]?.[2]).toBe(normalizeAlias("Kota  Bdg"));
+  });
+
+  it("maps 23505 on region_aliases_scope_idx to 409", async () => {
+    mockAlias(async () => {
+      throw Object.assign(new Error("dup"), { code: "23505", constraint: "region_aliases_scope_idx" });
+    });
+    await expect(updateRegionAlias("al-1", { alias: "Bdg" }, admin)).rejects.toMatchObject({
+      statusCode: 409,
+      message: "Alias sudah ada dalam cakupan ini",
+    });
+  });
+
+  it("rethrows other pg errors", async () => {
+    const boom = Object.assign(new Error("other"), { code: "23505", constraint: "something_else" });
+    mockAlias(async () => {
+      throw boom;
+    });
+    await expect(updateRegionAlias("al-1", { alias: "Bdg" }, admin)).rejects.toBe(boom);
+  });
+
+  it("keeps 404 for unknown ids", async () => {
+    query.mockResolvedValue({ rows: [] });
+    await expect(updateRegionAlias("nope", { alias: "x" }, admin)).rejects.toMatchObject({ statusCode: 404 });
   });
 });

@@ -9,6 +9,7 @@ import type { ReportingStatus } from "../types/analytics";
 import type { LeagueItem, WatchlistItem } from "../types/fiscal";
 import type { ReportStatus } from "../types/report";
 import type { UploadStatus, ValidationSeverity } from "../types/upload";
+import type { UploadPhase } from "../pages/upload-workflow";
 
 export const UPLOAD_STATUS_LABELS: Record<UploadStatus, string> = {
   queued: "Dalam antrean",
@@ -69,4 +70,16 @@ export const VALIDATION_SEVERITY_LABELS: Record<ValidationSeverity, string> = {
   error: "Kesalahan",
   warning: "Peringatan",
   info: "Info"
+};
+
+/** Upload lifecycle phase (derived client-side, see `deriveUploadPhase`); shared by the status label and progress bar. */
+export const UPLOAD_PHASE_LABELS: Record<UploadPhase, string> = {
+  idle: "Siap mengunggah",
+  uploading: "Mengunggah berkas",
+  parsing: "Memvalidasi berkas",
+  review: "Menunggu tinjauan dan konfirmasi",
+  committing: "Menyimpan data",
+  done: "Tersimpan",
+  failed: "Gagal diproses",
+  cancelled: "Dibatalkan"
 };

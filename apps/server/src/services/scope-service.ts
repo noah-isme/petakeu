@@ -3,6 +3,7 @@ import { isRole } from '../middleware/auth';
 import { AppError } from '../utils/app-error';
 
 import { logAudit } from './audit-service';
+import { isSafeEmailAddress } from './approval-notification-service';
 
 import type { PoolClient } from 'pg';
 import type { AuthPayload } from '../middleware/auth';
@@ -55,9 +56,14 @@ export function scopeActorFromUser(user: AuthPayload | undefined): ScopeActor {
   if (!user?.sub || !isRole(user.role)) {
     throw new AppError('Tidak terautentikasi', 401);
   }
-  return user.regionIds === undefined
-    ? { id: user.sub, role: user.role }
-    : { id: user.sub, role: user.role, regionIds: [...user.regionIds] };
+  const actor: ScopeActor = { id: user.sub, role: user.role };
+  if (isSafeEmailAddress(user.email)) {
+    actor.email = user.email;
+  }
+  if (user.regionIds !== undefined) {
+    actor.regionIds = [...user.regionIds];
+  }
+  return actor;
 }
 
 async function loadScopeRows(userSub: string, client?: Queryable): Promise<string[]> {

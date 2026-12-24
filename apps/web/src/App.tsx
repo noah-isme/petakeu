@@ -2,17 +2,19 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 
 import { CommandPalette } from "./components/CommandPalette";
+import { useFocusTrap } from "./hooks/useFocusTrap";
 import { useTheme } from "./hooks/useTheme";
+import { useToast } from "./hooks/useToast";
 import { AppLayout } from "./layouts/AppLayout";
 import { Sidebar, type SidebarItem } from "./components/dashboard/Sidebar";
 import { Topbar } from "./components/dashboard/Topbar";
-import { ToastContainer, type ToastKind, type ToastMessage } from "./components/dashboard/ToastContainer";
 import { MapRoute } from "./pages/MapRoute";
 import { PageSkeleton } from "./components/dashboard/PageSkeleton";
 import { normalizeAnalyticsPeriod } from "./components/analytics/analytics-utils";
 import { appConfig } from "./config/app";
 import { usePeriods } from "./hooks/usePeriods";
 import { useAdminAccess, type UserRole } from "./lib/auth";
+import { globalSearch, pickGlobalParams } from "./lib/global-params";
 import { APP_ROUTES, canAccessRoute, getRouteByKey, getRouteByPath, type AppRouteDefinition, type AppRouteKey } from "./config/routes";
 
 // Route-level code-splitting: `/map` (MapRoute) stays eager as the landing route;
@@ -26,6 +28,7 @@ const AuditLogInspector = lazy(() => import("./components/admin/AuditLogInspecto
 const ApprovalsPage = lazy(() => import("./pages/admin/ApprovalsPage").then((m) => ({ default: m.ApprovalsPage })));
 const TargetsPage = lazy(() => import("./pages/admin/TargetsPage").then((m) => ({ default: m.TargetsPage })));
 const RegionScopesPage = lazy(() => import("./pages/admin/RegionScopesPage").then((m) => ({ default: m.RegionScopesPage })));
+const RegionAliasesPage = lazy(() => import("./pages/admin/RegionAliasesPage").then((m) => ({ default: m.RegionAliasesPage })));
 
 interface RouteGateProps {
   route: AppRouteDefinition;
@@ -96,12 +99,11 @@ export default function App() {
   }, [periods, searchParams]);
   const selectedRegionName = searchParams.get("region");
 
-  const [toasts, setToasts] = useState<ToastMessage[]>([]);
-  const toastTimers = useRef(new Map<string, number>());
+  const { addToast } = useToast();
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
-  const mobileSidebarTriggerRef = useRef<HTMLElement | null>(null);
+  const mobileDrawerRef = useRef<HTMLDivElement>(null);
   const previousRole = useRef<UserRole | null>(role);
   const activeRoute = getRouteByPath(location.pathname);
   const activePage: AppRouteKey = activeRoute?.key ?? "map";
@@ -145,50 +147,25 @@ export default function App() {
       const route = APP_ROUTES.find((candidate) => candidate.key === key);
       if (!route || !canAccessRoute(role, route)) return;
       setMobileSidebarOpen(false);
-      navigate({ pathname: route.path, search: location.search });
+      navigate({ pathname: route.path, search: globalSearch(location.search) });
     },
     [location.search, navigate, role]
   );
 
-  useEffect(() => {
-    if (mobileSidebarOpen) {
-      const firstControl = document.querySelector<HTMLElement>(
-        '[data-testid="mobile-sidebar-drawer"] a, [data-testid="mobile-sidebar-drawer"] button'
-      );
-      firstControl?.focus();
-      return;
-    }
-
-    mobileSidebarTriggerRef.current?.focus();
-    mobileSidebarTriggerRef.current = null;
-  }, [mobileSidebarOpen]);
-
-  useEffect(() => {
-    if (!mobileSidebarOpen) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setMobileSidebarOpen(false);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [mobileSidebarOpen]);
+  // The trap focuses the first drawer control on open and, on close, refocuses whatever was
+  // focused when it opened (the Topbar toggle).
+  useFocusTrap(mobileDrawerRef, {
+    active: mobileSidebarOpen,
+    onEscape: () => setMobileSidebarOpen(false)
+  });
 
   useEffect(() => {
     const roleChanged = previousRole.current !== role;
     previousRole.current = role;
     if (!roleChanged || !activeRoute || canAccessRoute(role, activeRoute)) return;
 
-    navigate({ pathname: "/map", search: location.search }, { replace: true });
+    navigate({ pathname: "/map", search: globalSearch(location.search) }, { replace: true });
   }, [activeRoute, location.search, navigate, role]);
-
-  const addToast = useCallback((kind: ToastKind, message: string) => {
-    const id = globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2);
-    setToasts((prev) => [...prev, { id, kind, message }]);
-    const timeoutId = window.setTimeout(() => {
-      setToasts((prev) => prev.filter((toast) => toast.id !== id));
-      toastTimers.current.delete(id);
-    }, 4200);
-    toastTimers.current.set(id, timeoutId);
-  }, []);
 
   // Global ⌘K / Ctrl+K shortcut for Command Palette
   useEffect(() => {
@@ -206,31 +183,20 @@ export default function App() {
     (path: string) => {
       setCommandPaletteOpen(false);
       const target = new URL(path, window.location.origin);
+      // Carry only the app-wide params; the target's own params win (e.g. `/map?region=X`).
+      const nextParams = pickGlobalParams(location.search);
       const targetParams = new URLSearchParams(target.search);
-      const currentPeriod = new URLSearchParams(location.search).get("period");
-      if (currentPeriod && !targetParams.has("period")) {
-        targetParams.set("period", currentPeriod);
+      for (const key of new Set(targetParams.keys())) {
+        nextParams.delete(key);
+        for (const value of targetParams.getAll(key)) {
+          nextParams.append(key, value);
+        }
       }
-      const search = targetParams.toString();
+      const search = nextParams.toString();
       navigate({ pathname: target.pathname, search: search ? `?${search}` : "" });
     },
     [location.search, navigate]
   );
-
-  useEffect(() => {
-    const timers = toastTimers.current;
-    return () => {
-      timers.forEach((timeoutId) => window.clearTimeout(timeoutId));
-    };
-  }, []);
-
-  const dismissToast = useCallback((id: string) => {
-    setToasts((prev) => prev.filter((toast) => toast.id !== id));
-    if (toastTimers.current.has(id)) {
-      window.clearTimeout(toastTimers.current.get(id));
-      toastTimers.current.delete(id);
-    }
-  }, []);
 
   return (
     <div className="min-h-dvh bg-slate-50 text-slate-900 transition-colors selection:bg-emerald-500/30 dark:bg-slate-950 dark:text-slate-100 dark:selection:text-emerald-300">
@@ -259,13 +225,7 @@ export default function App() {
             periods={periods}
             role={role}
             onPeriodChange={updatePeriod}
-            onOpenSettings={() => addToast("info", "Panel pengaturan akan tersedia segera.")}
-            onToggleSidebar={() => {
-              if (!mobileSidebarOpen && document.activeElement instanceof HTMLElement) {
-                mobileSidebarTriggerRef.current = document.activeElement;
-              }
-              setMobileSidebarOpen((prev) => !prev);
-            }}
+            onToggleSidebar={() => setMobileSidebarOpen((prev) => !prev)}
             isMobileSidebarOpen={mobileSidebarOpen}
             onOpenCommandPalette={() => setCommandPaletteOpen(true)}
             theme={theme}
@@ -275,10 +235,19 @@ export default function App() {
       >
         <div className="relative h-full w-full overflow-hidden">
           {mobileSidebarOpen && (
-            <div className="fixed inset-0 z-40 bg-slate-950/80 backdrop-blur-md lg:hidden" onClick={() => setMobileSidebarOpen(false)} />
+            <button
+              type="button"
+              aria-label="Tutup menu navigasi"
+              tabIndex={-1}
+              className="fixed inset-0 z-40 cursor-default bg-slate-950/80 backdrop-blur-md lg:hidden"
+              onClick={() => setMobileSidebarOpen(false)}
+            />
           )}
           <div
+            ref={mobileDrawerRef}
             data-testid="mobile-sidebar-drawer"
+            {...(mobileSidebarOpen ? { role: "dialog", "aria-modal": true, "aria-label": "Menu navigasi" } : {})}
+            inert={!mobileSidebarOpen}
             className={`fixed inset-y-0 left-0 z-50 w-72 transform border-r border-slate-800 bg-slate-950 text-slate-100 shadow-2xl transition-transform lg:hidden ${
               mobileSidebarOpen ? "translate-x-0" : "-translate-x-full"
             }`}
@@ -391,12 +360,19 @@ export default function App() {
                   </RouteGate>
                 }
               />
+              <Route
+                path="/admin/region-aliases"
+                element={
+                  <RouteGate route={getRouteByKey("region-aliases")} role={role}>
+                    <RegionAliasesPage />
+                  </RouteGate>
+                }
+              />
               <Route path="*" element={<Navigate replace to={{ pathname: "/map", search: location.search }} />} />
             </Routes>
           </Suspense>
         </div>
       </AppLayout>
-      <ToastContainer toasts={toasts} onDismiss={dismissToast} />
       <CommandPalette
         open={commandPaletteOpen}
         onClose={() => setCommandPaletteOpen(false)}

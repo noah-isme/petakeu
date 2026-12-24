@@ -4,7 +4,9 @@ import {
   Search, ArrowRight, Clock, MapPin, FileText, Download, Plus, Command as CommandIcon, Component
 } from 'lucide-react';
 
-import { APP_ROUTES, type AppRouteDefinition } from "../config/routes";
+import { APP_ROUTES, canAccessRoute, getRouteByPath, type AppRouteDefinition } from "../config/routes";
+import { useAdminAccess } from "../lib/auth";
+import { useFocusTrap } from "../hooks/useFocusTrap";
 import { useRegions } from "../hooks/useRegions";
 
 interface CommandPaletteProps {
@@ -39,10 +41,14 @@ export function CommandPalette({ open, onClose, onNavigate, onAction }: CommandP
   const [recentIds, setRecentIds] = useState<string[]>([]);
   const [isRendered, setIsRendered] = useState(false);
   const [isVisible, setIsVisible] = useState(false);
+  const { role } = useAdminAccess();
   const regionsQuery = useRegions({ level: "regency" });
   const regencies = useMemo(() => regionsQuery.data ?? [], [regionsQuery.data]);
   
   const inputRef = useRef<HTMLInputElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  useFocusTrap(panelRef, { active: open && isRendered, initialFocusRef: inputRef, onEscape: onClose });
 
   // Load recent searches
   useEffect(() => {
@@ -86,19 +92,18 @@ export function CommandPalette({ open, onClose, onNavigate, onAction }: CommandP
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [open, onClose]);
 
-  // Trap focus and auto-focus input
+  // Reset query and selection each time the palette becomes visible
   useEffect(() => {
     if (open && isVisible) {
-      inputRef.current?.focus();
       setQuery('');
       setSelectedIndex(0);
     }
   }, [open, isVisible]);
 
   const allItems = useMemo<ResultItem[]>(() => {
-    const routeItems = (APP_ROUTES || []).map((route: AppRouteDefinition) => ({
+    const routeItems = (APP_ROUTES || []).filter((route) => canAccessRoute(role, route)).map((route: AppRouteDefinition) => ({
       id: `page-${route.key || route.path}`,
-      label: route.label || route.title || 'Page',
+      label: route.label || route.title || 'Halaman',
       description: `Navigasi ke ${route.label || route.title}`,
       icon: route.icon || Component,
       path: route.path,
@@ -114,8 +119,13 @@ export function CommandPalette({ open, onClose, onNavigate, onAction }: CommandP
       category: 'region' as const
     }));
 
-    return [...routeItems, ...regionItems, ...QUICK_ACTIONS];
-  }, [regencies]);
+    const actionItems = QUICK_ACTIONS.filter((action) => {
+      const route = action.path ? getRouteByPath(action.path) : undefined;
+      return route !== undefined && canAccessRoute(role, route);
+    });
+
+    return [...routeItems, ...regionItems, ...actionItems];
+  }, [regencies, role]);
 
   const results = useMemo(() => {
     if (!query.trim()) {
@@ -163,7 +173,7 @@ export function CommandPalette({ open, onClose, onNavigate, onAction }: CommandP
       const newRecents = [item.id, ...prev.filter(id => id !== item.id)].slice(0, 5);
       try {
         localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(newRecents));
-      } catch (e) {
+      } catch {
         // Ignore storage errors
       }
       return newRecents;
@@ -183,10 +193,7 @@ export function CommandPalette({ open, onClose, onNavigate, onAction }: CommandP
   }, [saveRecent, onAction, onNavigate, onClose]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      onClose();
-    } else if (e.key === 'ArrowDown') {
+    if (e.key === 'ArrowDown') {
       e.preventDefault();
       setSelectedIndex(prev => (prev < results.length - 1 ? prev + 1 : 0));
     } else if (e.key === 'ArrowUp') {
@@ -219,6 +226,7 @@ export function CommandPalette({ open, onClose, onNavigate, onAction }: CommandP
 
       {/* Modal */}
       <div 
+        ref={panelRef}
         className={`relative w-full max-w-xl bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden transition-all duration-200 ${
           isVisible ? 'scale-100 translate-y-0' : 'scale-95 translate-y-4'
         }`}
@@ -255,7 +263,7 @@ export function CommandPalette({ open, onClose, onNavigate, onAction }: CommandP
                 const categoryLabels: Record<string, string> = {
                   recent: 'Baru Saja',
                   page: 'Halaman',
-                  region: 'Provinsi',
+                  region: "Kabupaten/Kota",
                   action: 'Aksi Cepat'
                 };
 

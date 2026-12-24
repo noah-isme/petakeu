@@ -34,11 +34,32 @@ test.describe("Cakupan wilayah operator", () => {
     await expect(drawer.getByTestId("drawer-unscoped")).toBeVisible();
     await drawer.getByRole("checkbox", { name: "Jawa Barat" }).check();
     await drawer.getByRole("button", { name: "Simpan" }).click();
+    // The save is gated by a non-destructive confirmation (the drawer is hidden while it is open).
+    const confirm = page.getByRole("alertdialog");
+    await expect(confirm).toContainText("Simpan cakupan (1 wilayah)?");
+    await confirm.getByRole("button", { name: "Simpan" }).click();
+    await expect(confirm).toBeHidden();
     await expect(drawer).toBeHidden();
 
     await expect(badge).toHaveAttribute("data-scoped", "true");
     await expect(badge).toHaveText("Dibatasi: 1 wilayah");
     await expect(page.getByTestId("unscoped-warning")).toHaveCount(0);
+  });
+
+  test("saving an empty scope needs the explicit 'akses semua wilayah' confirmation; Batal keeps the scope untouched", async ({ page }) => {
+    await useToken(page, { sub: "admin-e2e", role: "admin" });
+    await page.goto("/admin/region-scopes");
+    const row = page.getByTestId("scope-row").filter({ hasText: "operator-demo" });
+    await row.getByRole("button", { name: "Atur cakupan operator-demo" }).click();
+    const drawer = page.getByRole("dialog", { name: "Atur cakupan wilayah" });
+    await drawer.getByRole("button", { name: "Simpan" }).click();
+
+    const confirm = page.getByRole("alertdialog");
+    await expect(confirm).toContainText("Beri akses semua wilayah?");
+    await confirm.getByRole("button", { name: "Batal" }).click();
+    await expect(confirm).toBeHidden();
+    await expect(drawer).toBeVisible();
+    await expect(row.getByTestId("scope-badge")).toHaveAttribute("data-scoped", "false");
   });
 
   test("a non-admin gets the forbidden page on /admin/region-scopes", async ({ page }) => {

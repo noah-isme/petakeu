@@ -2,11 +2,23 @@ import { useQuery } from "@tanstack/react-query";
 
 import { apiClient } from "../api/client";
 
-export function useUploads() {
+/** Poll interval of the upload history list while it is on screen. */
+export const UPLOADS_POLL_MS = 15_000;
+
+export interface UseUploadsOptions {
+  /** Fetch only when true (e.g. operator+ on the Riwayat tab). Default `true`. */
+  enabled?: boolean;
+  /** Poll only while the list is visible; React Query also pauses when the document is hidden. Default `true`. */
+  poll?: boolean;
+}
+
+/** The newest uploads (server returns at most 100, scope-filtered). */
+export function useUploads({ enabled = true, poll = true }: UseUploadsOptions = {}) {
   return useQuery({
     queryKey: ["uploads"],
     queryFn: () => apiClient.listUploads(),
-    refetchInterval: 5000
+    enabled,
+    refetchInterval: enabled && poll ? UPLOADS_POLL_MS : false
   });
 }
 

@@ -226,9 +226,10 @@ headers into PDF pages. See ADR-011 (*"Consider Puppeteer for V2 visual reports"
 
 - [ ] Puppeteer rendering engine alongside existing PDFKit (`visual-report-worker.ts`)
 - [ ] Snapshot Leaflet choropleth + Recharts charts into PDF pages (headless Chrome viewport capture)
-- [ ] WYSIWYG report template editor with drag-and-drop sections (`ReportBuilderPage.tsx`)
+- [x] Report-builder template persistence — shared library via `GET/POST/PUT/DELETE /api/report-templates` (migration `019_report_templates_ownership.sql` adds `created_by`/`updated_by` and a case-insensitive unique name index)
+- [ ] WYSIWYG report template editor with drag-and-drop sections (`ReportBuilderPage.tsx`); wiring saved templates into report generation (`report_jobs.template_id`) remains
 - [ ] Official government headers, digital signature placeholders, configurable annexes
-- [ ] Migration: `009_report_templates.sql` — template storage table
+- [x] Migration: `009_report_templates.sql` — template storage table (ownership columns added in `019`)
 
 ### 4.2 — Enterprise SSO & Region Delegation
 
@@ -246,10 +247,11 @@ Implement the Command Palette (`⌘K`) specified in DESIGN.md Section 4.5/8.1, D
 using the Tailwind token architecture documented in ADR-010, and interactive inline
 correction for staged upload validation.
 
-- [ ] Global Command Palette (`⌘K` / `Ctrl+K`) — fuzzy region search, recent searches, quick-action triggers
-- [ ] Full Dark Mode theme — Tailwind `dark:` variant tokens, map tile layer swap, chart palette
+- [x] Global Command Palette (`⌘K` / `Ctrl+K`) — fuzzy region search, recent searches, quick-action triggers
+- [ ] Full Dark Mode theme — tokens, charts, map tiles (`VITE_MAP_TILE_URL_DARK`), shell and `ui/` components done; page-level `dark:` sweep remaining
 - [ ] Interactive inline spreadsheet correction for staged uploads (replace modal re-upload with editable cells)
-- [ ] YTD radial gauge widget (circular progress for target tracking)
+- [x] Upload history — "Riwayat" tab on `/uploads` (`?tab=riwayat`, `operator+`)
+- [x] YTD radial gauge widget (circular progress for target tracking)
 
 ### 4.4 — Dynamic Tax & Fiscal Rules Engine
 
@@ -260,7 +262,7 @@ Index spatial layer.
 - [ ] Versioned, auditable deduction rules table (`010_fiscal_rules.sql`)
 - [ ] Multi-rate support across revenue types (PBB-P2, BPHTB, PKB, BBNKB)
 - [ ] Fiscal Responsiveness Index (IRF) composite scoring spatial layer
-- [ ] Jenks Natural Breaks classification option (alternative to quantile, ADR-002)
+- [x] Jenks Natural Breaks classification option (alternative to quantile, ADR-002)
 - [ ] Admin UI for managing cut rules per region/period
 
 ---
@@ -309,7 +311,7 @@ Close the test debt documented in `testing-strategy.md` and harden CI.
 - [ ] Consumer-driven contract tests (Pact) — web ↔ server
 - [ ] Visual regression testing (Playwright screenshots + Percy/Argos)
 - [ ] Chaos engineering suite (Redis drop, PG lag, MinIO full)
-- [ ] Planned unit suites: `useChoropleth`, `useRegionSummary`, `useUploads` hooks
+- [ ] Planned unit suites: `useChoropleth`, `useUploads` hooks
 - [ ] Planned unit suites: `region-service`, `upload-service`, `report-service`
 - [ ] MSW v1 → v2 migration (ADR-001 debt)
 - [ ] CI: test sharding + selective test runs + self-hosted runners

@@ -93,3 +93,39 @@ describe("getOverview crossProvinceComparison amounts", () => {
     expect(regionalSql).toContain("SUM(COALESCE(f.net_amount, m.net_amount)) FILTER (WHERE m.period = $1::date) AS current_net");
   });
 });
+
+describe("getOverview kpis reporting counts", () => {
+  beforeEach(() => {
+    query.mockReset();
+    query.mockImplementation((sql: string) => {
+      if (sql.includes("current_gross")) {
+        return Promise.resolve({
+          rows: [
+            regionalRow({ region_id: "r1", current_actual: "100", current_gross: "100", current_reported: "2" }),
+            regionalRow({ region_id: "r2", current_actual: "50", current_gross: "50", current_reported: "1" }),
+            regionalRow({ region_id: "r3", current_reported: "0" }),
+            regionalRow({ region_id: "r4", current_reported: "0" }),
+          ],
+        });
+      }
+      return Promise.resolve({ rows: [] });
+    });
+  });
+
+  it("exposes reportingExpected and reportingSubmitted next to reportingCoverage", async () => {
+    const overview = await getOverview(params);
+
+    expect(overview.kpis.reportingExpected).toBe(4);
+    expect(overview.kpis.reportingSubmitted).toBe(2);
+    expect(overview.kpis.reportingCoverage).toBe(50);
+  });
+
+  it("reports zero counts when no regency is in scope", async () => {
+    query.mockImplementation(() => Promise.resolve({ rows: [] }));
+
+    const overview = await getOverview(params);
+
+    expect(overview.kpis.reportingExpected).toBe(0);
+    expect(overview.kpis.reportingSubmitted).toBe(0);
+  });
+});

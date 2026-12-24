@@ -11,7 +11,6 @@ import {
   FileSpreadsheet,
   Loader2,
   RefreshCw,
-  Save,
   UploadCloud,
   X
 } from "lucide-react";
@@ -24,22 +23,38 @@ import { formatPeriod } from "../components/analytics/analytics-utils";
 import { formatNumber } from "../lib/format";
 import { hasMinimumRouteRole } from "../config/routes";
 import { useAdminAccess } from "../lib/auth";
-import { APPROVAL_STATUS_LABELS, UPLOAD_STATUS_LABELS } from "../lib/labels";
+import { APPROVAL_STATUS_LABELS, UPLOAD_PHASE_LABELS } from "../lib/labels";
+import { collectInvalidRows } from "../lib/upload-errors";
+import { useUrlFilters } from "../lib/url-filters";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
+import { InvalidRowsTable } from "../components/upload/InvalidRowsTable";
+import { ReviewRowCards } from "../components/upload/ReviewRowCards";
+import { ReviewRowTable } from "../components/upload/ReviewRowTable";
+import { UploadHistory } from "../components/upload/UploadHistory";
+import { useReviewLayout } from "../components/upload/useReviewLayout";
 
-import { readUploadLocation, writeUploadLocation } from "./upload-workflow";
+import { UPLOAD_STEPS, deriveUploadPhase, readUploadLocation, uploadProgressPercent, uploadStepIndex, writeUploadLocation } from "./upload-workflow";
 
+import type { ReviewRowsProps } from "../components/upload/ReviewRowEditor";
 import type { StagedUploadRow, UploadRowPatch, UploadStatus } from "../types/upload";
+import type { UploadPhase } from "./upload-workflow";
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
 const PAGE_SIZE = 25;
 /** Query keys whose data depends on persisted payments; refreshed after a confirmed upload. */
 const MAP_DATA_QUERY_KEYS = ["periods", "choropleth", "watchlist", "league", "analytics-overview", "regions", "freshness"] as const;
 
-function statusLabel(status: UploadStatus | "idle"): string {
-  return status === "idle" ? "Siap mengunggah" : UPLOAD_STATUS_LABELS[status] ?? "Siap mengunggah";
-}
+type UploadTab = "unggah" | "riwayat";
+
+const UPLOAD_TAB_SPEC = {
+  tab: { default: "unggah" as UploadTab, parse: (raw: string): UploadTab | null => (raw === "riwayat" ? "riwayat" : null) }
+};
+
+const UPLOAD_TABS: ReadonlyArray<{ id: UploadTab; label: string }> = [
+  { id: "unggah", label: "Unggah" },
+  { id: "riwayat", label: "Riwayat" }
+];
 
 function isSupportedFile(file: File): boolean {
   const name = file.name.toLowerCase();
@@ -56,12 +71,6 @@ function stepClasses(active: boolean, complete: boolean): string {
   if (active) return "border-emerald-600 bg-emerald-600 text-white";
   if (complete) return "border-emerald-200 bg-emerald-50 text-emerald-700";
   return "border-slate-200 bg-white text-slate-500";
-}
-
-function findingClasses(severity: "error" | "warning" | "info"): string {
-  if (severity === "error") return "border-rose-200 bg-rose-50 text-rose-800";
-  if (severity === "warning") return "border-amber-200 bg-amber-50 text-amber-800";
-  return "border-sky-200 bg-sky-50 text-sky-800";
 }
 
 function isProcessingStatus(status: UploadStatus | null): boolean {
@@ -102,53 +111,44 @@ function lockedPeriodsNotice(periods: string[]): string {
   return `Periode ${periods.map((period) => formatPeriod(period)).join(", ")} terkunci oleh admin`;
 }
 
-function RowInput({
-  label,
-  value,
-  onChange,
-  type = "text"
-}: {
-  label: string;
-  value: string | number | null | undefined;
-  onChange: (value: string) => void;
-  type?: "text" | "month" | "number";
-}) {
+function UploadSteps({ phase }: { phase: UploadPhase }) {
+  const current = uploadStepIndex(phase);
+  const finished = phase === "done";
   return (
-    <label className="block min-w-32">
-      <span className="sr-only">{label}</span>
-      <input
-        aria-label={label}
-        type={type}
-        value={value ?? ""}
-        onChange={(event) => onChange(event.target.value)}
-        className="w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-800 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
-      />
-    </label>
-  );
-}
-
-function UploadSteps({ status, hasRows }: { status: UploadStatus | "idle"; hasRows: boolean }) {
-  const review = hasRows || status === "awaiting_confirmation";
-  const confirmed = status === "persisted" || status === "confirmed";
-  return (
-    <ol aria-label="Tahapan unggah" className="grid grid-cols-4 gap-2">
-      {([
-        ["1", "Unggah", status !== "idle" || false],
-        ["2", "Parse", review || status === "parsed" || confirmed],
-        ["3", "Tinjau", review || confirmed],
-        ["4", "Konfirmasi", confirmed]
-      ] as const).map(([number, label, complete], index) => {
-        const active = (!review && index === 0) || (review && !confirmed && index === 2) || confirmed && index === 3;
+    <ol aria-label="Tahapan unggah" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      {UPLOAD_STEPS.map((label, index) => {
+        const active = index === current;
+        const complete = finished || index < current;
         return (
-          <li key={label} className="flex items-center gap-2 text-xs font-bold">
-            <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border ${stepClasses(active, Boolean(complete))}`}>
-              {complete && !active ? <Check className="h-4 w-4" aria-hidden="true" /> : number}
+          <li key={label} aria-current={active ? "step" : undefined} data-testid="upload-step" className="flex items-center gap-2 text-xs font-bold">
+            <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border ${stepClasses(active && !finished, complete)}`}>
+              {complete ? <Check className="h-4 w-4" aria-hidden="true" /> : index + 1}
             </span>
             <span className={active ? "text-emerald-700" : "text-slate-600"}>{label}</span>
           </li>
         );
       })}
     </ol>
+  );
+}
+
+function UploadProgress({ phase }: { phase: UploadPhase }) {
+  const value = uploadProgressPercent(phase);
+  const label = UPLOAD_PHASE_LABELS[phase];
+  const tone = phase === "failed" ? "bg-rose-500" : phase === "cancelled" ? "bg-slate-400" : "bg-emerald-500";
+  return (
+    <div
+      role="progressbar"
+      aria-label="Kemajuan unggah"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={value}
+      aria-valuetext={label}
+      data-testid="upload-progress"
+      className="h-2 overflow-hidden rounded-full bg-slate-200"
+    >
+      <div className={`h-full rounded-full transition-[width] ${tone}`} style={{ width: `${value}%` }} />
+    </div>
   );
 }
 
@@ -169,6 +169,8 @@ export function UploadPage() {
   const [retryUploadFile, setRetryUploadFile] = useState<File | null>(null);
   const [confirmedLocally, setConfirmedLocally] = useState(false);
   const [cancelledLocally, setCancelledLocally] = useState(false);
+  const [filters, setFilters] = useUrlFilters(UPLOAD_TAB_SPEC);
+  const reviewLayout = useReviewLayout();
 
   const location = readUploadLocation(searchParams);
   const uploadId = location.uploadId;
@@ -178,6 +180,8 @@ export function UploadPage() {
   const approval = uploadQuery.data?.approval;
   const { role } = useAdminAccess();
   const canSubmitApproval = hasMinimumRouteRole(role, "operator");
+  const canViewHistory = hasMinimumRouteRole(role, "operator");
+  const activeTab: UploadTab = canViewHistory ? filters.tab : "unggah";
   const locksQuery = usePeriodLocks({ role, enabled: Boolean(uploadId) });
   const meQuery = useMe({ enabled: hasMinimumRouteRole(role, "operator") });
   const myScope = meQuery.data?.scope;
@@ -342,9 +346,8 @@ export function UploadPage() {
     selectFile(event.dataTransfer.files?.[0]);
   };
 
-  const reset = () => {
+  const clearLocalState = () => {
     setFile(null);
-    setResumeLocation(null, 1);
     setDrafts({});
     setAcknowledged(new Set());
     setShowFindings(false);
@@ -354,6 +357,19 @@ export function UploadPage() {
     setConfirmedLocally(false);
     setCancelledLocally(false);
     setMessage(null);
+  };
+
+  const reset = () => {
+    clearLocalState();
+    setResumeLocation(null, 1);
+  };
+
+  /** Resume an upload picked from the Riwayat tab: one URL write sets the upload param and returns to the Unggah tab. */
+  const openUploadFromHistory = (nextUploadId: string) => {
+    clearLocalState();
+    const next = writeUploadLocation(searchParams, nextUploadId, 1);
+    next.delete("tab");
+    setSearchParams(next, { replace: true });
   };
 
   const draftFor = (row: StagedUploadRow): UploadRowPatch => drafts[row.rowId] ?? {};
@@ -417,14 +433,89 @@ export function UploadPage() {
   const validationSummary = blockingErrors.length > 0
     ? `Validasi menemukan ${formatNumber(blockingErrors.length)} kesalahan (${rowCountLabel})`
     : `Validasi Berkas Berhasil (${rowCountLabel})`;
-  const parsing = uploadMutation.isPending || (!confirmedLocally && !cancelledLocally && (isProcessingStatus(status) || statusLoading || (Boolean(uploadId) && rowsQuery.isLoading && !hasRows)));
-  const confirmed = confirmedLocally || status === "persisted" || status === "confirmed";
-  const failed = status === "failed";
-  const cancelled = cancelledLocally || status === "cancelled";
+  const phase = deriveUploadPhase({
+    status: statusLoading ? null : status,
+    uploading: uploadMutation.isPending,
+    rowsLoading: rowsQuery.isLoading && !hasRows,
+    confirmed: confirmedLocally,
+    cancelled: cancelledLocally,
+    committing: confirmMutation.isPending,
+    hasUpload: Boolean(uploadId)
+  });
+  const phaseLabel = UPLOAD_PHASE_LABELS[phase];
+  // Review stays on screen while a confirmation request is in flight; only server-side committing hides it.
+  const parsing = phase === "uploading" || phase === "parsing" || (phase === "committing" && status === "committing");
+  const confirmed = phase === "done";
+  const failed = phase === "failed";
+  const cancelled = phase === "cancelled";
+  const invalidRows = useMemo(() => collectInvalidRows(allRows), [allRows]);
+  const reviewRowsProps: ReviewRowsProps = {
+    rows,
+    draftFor,
+    onPatch: patchDraft,
+    onSave: saveDraft,
+    onRetry: retrySave,
+    onSaveAlias: (row) => void saveAlias(row),
+    aliasStatus,
+    saveErrorRowId,
+    conflictRowId,
+    savePending: updateRowMutation.isPending
+  };
   const reviewReady = Boolean(uploadId) && !uploadQuery.isError && !parsing && !confirmed && !cancelled && !isTerminalStatus(status) && (isReviewStatus(status) || Boolean(rowsQuery.data));
+
+  const tabList = canViewHistory && (
+    <div role="tablist" aria-label="Bagian halaman unggah" className="flex gap-2">
+      {UPLOAD_TABS.map((tab, index) => {
+        const selected = activeTab === tab.id;
+        return (
+          <button
+            key={tab.id}
+            id={`upload-tab-${tab.id}`}
+            type="button"
+            role="tab"
+            aria-selected={selected}
+            aria-controls={`upload-panel-${tab.id}`}
+            tabIndex={selected ? 0 : -1}
+            onClick={() => setFilters({ tab: tab.id })}
+            onKeyDown={(event) => {
+              if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+              event.preventDefault();
+              const next = UPLOAD_TABS[(index + (event.key === "ArrowRight" ? 1 : UPLOAD_TABS.length - 1)) % UPLOAD_TABS.length];
+              setFilters({ tab: next.id });
+              document.getElementById(`upload-tab-${next.id}`)?.focus();
+            }}
+            className={`min-h-11 rounded-full border px-4 text-xs font-bold transition ${
+              selected ? "border-emerald-700 bg-emerald-700 text-white" : "border-slate-200 bg-white text-slate-600 hover:border-emerald-300"
+            }`}
+          >
+            {tab.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  if (activeTab === "riwayat") {
+    return (
+      <div className="mx-auto max-w-[1500px] space-y-5 pb-12">
+        {tabList}
+        <Card id="upload-panel-riwayat" role="tabpanel" aria-labelledby="upload-tab-riwayat" className="border-slate-200/80 bg-white shadow-sm">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-lg text-slate-900">Riwayat unggahan</CardTitle>
+            <p className="mt-1 text-xs text-slate-500">Pilih unggahan untuk melanjutkan tinjauan atau melihat hasilnya.</p>
+          </CardHeader>
+          <CardContent>
+            <UploadHistory onOpenUpload={openUploadFromHistory} />
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto max-w-[1500px] space-y-5 pb-12">
+      {tabList}
+      <div id="upload-panel-unggah" role={canViewHistory ? "tabpanel" : undefined} aria-labelledby={canViewHistory ? "upload-tab-unggah" : undefined} className="space-y-5">
       <Card className="border-slate-200/80 bg-white shadow-sm">
         <CardHeader className="gap-4 pb-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-4">
@@ -434,7 +525,7 @@ export function UploadPage() {
             <div>
               <p className="text-[10px] font-extrabold uppercase tracking-widest text-emerald-700">Otomasi validasi</p>
               <CardTitle className="mt-1 text-xl text-slate-900">Unggah laporan keuangan</CardTitle>
-              <p className="mt-1 text-xs font-medium text-slate-500">Unggah → Parse → Tinjau → Koreksi → Konfirmasi. File asli tetap disimpan sebagai bukti audit.</p>
+              <p className="mt-1 text-xs font-medium text-slate-500">Unggah → Validasi → Tinjau & Koreksi → Konfirmasi. File asli tetap disimpan sebagai bukti audit.</p>
             </div>
           </div>
           <Button type="button" variant="outline" onClick={() => void downloadTemplate()} className="gap-2">
@@ -443,7 +534,8 @@ export function UploadPage() {
           </Button>
         </CardHeader>
         <CardContent className="space-y-5">
-          <UploadSteps status={confirmed ? "confirmed" : status ?? "idle"} hasRows={hasRows} />
+          <UploadSteps phase={phase} />
+          {phase !== "idle" && <UploadProgress phase={phase} />}
 
           {myScope && role !== "admin" && (
             <p
@@ -488,7 +580,7 @@ export function UploadPage() {
                 <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-slate-600">
                   <span className="flex items-center gap-2" role="status" aria-live="polite">
                     {parsing && <Loader2 className="h-4 w-4 animate-spin text-emerald-600" aria-hidden="true" />}
-                    {statusLabel(confirmed ? "confirmed" : status ?? "idle")}
+                    <span data-testid="upload-phase-label">{phaseLabel}</span>
                   </span>
                   {approval !== undefined && (
                     <span data-testid="upload-approval-status" className="rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[11px] text-slate-700">
@@ -511,21 +603,7 @@ export function UploadPage() {
                 </div>
               </div>
 
-              {showFindings && (
-                <div className="rounded-2xl border border-slate-200 bg-white p-4">
-                  <h3 className="text-sm font-extrabold text-slate-900">Rincian Baris Tidak Valid</h3>
-                  <ul className="mt-3 space-y-2">
-                    {allFindings.length ? allFindings.map((finding) => (
-                      <li key={finding.findingId} className={`rounded-lg border px-3 py-2 text-xs ${findingClasses(finding.severity)}`}>
-                        {finding.message}
-                      </li>
-                    )) : (
-                      <li className="text-xs text-slate-500">Tidak ada temuan kesalahan validasi pada baris berkas ini.</li>
-                    )}
-                  </ul>
-                </div>
-              )}
-              {parsing && <div className="mt-4 h-2 overflow-hidden rounded-full bg-slate-200"><div className="h-full w-2/3 animate-pulse rounded-full bg-emerald-500" /></div>}
+              {showFindings && !reviewReady && uploadId && <InvalidRowsTable items={invalidRows} uploadId={uploadId} />}
               {uploadQuery.isError && (
                 <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-amber-700" role="alert">
                   <span>Detail status belum tersedia.</span>
@@ -585,68 +663,7 @@ export function UploadPage() {
             {!hasRows && <p className="rounded-2xl border border-dashed border-slate-200 p-8 text-center text-sm text-slate-500">Belum ada baris hasil pembacaan berkas.</p>}
             {hasRows && (
               <>
-                <div className="overflow-x-auto rounded-2xl border border-slate-200" tabIndex={0} aria-label="Tabel baris unggahan">
-                  <table className="w-full min-w-[1250px] text-left text-xs">
-                    <caption className="sr-only">Baris sementara hasil pembacaan berkas unggahan</caption>
-                    <thead className="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500">
-                      <tr>
-                        <th className="px-3 py-3">Baris</th>
-                        <th className="px-3 py-3">Kode / nama wilayah</th>
-                        <th className="px-3 py-3">Provinsi</th>
-                        <th className="px-3 py-3">Periode</th>
-                        <th className="px-3 py-3">Bruto</th>
-                        <th className="px-3 py-3">Bagian Provinsi</th>
-                        <th className="px-3 py-3">Netto</th>
-                        <th className="px-3 py-3">Target</th>
-                        <th className="px-3 py-3">Validasi</th>
-                        <th className="px-3 py-3">Aksi</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {rows.map((row) => {
-                        const draft = draftFor(row);
-                        const rowHasError = row.findings.some((finding) => finding.severity === "error");
-                        const rowHasConflict = conflictRowId === row.rowId;
-                        const rowSaveFailed = saveErrorRowId === row.rowId;
-                        return (
-                          <tr key={row.rowId} className={rowHasError ? "bg-rose-50/30 align-top" : "align-top"}>
-                            <td className="px-3 py-3 font-mono font-bold text-slate-500">{row.rowNumber}</td>
-                            <td className="px-3 py-3">
-                              <p className="font-mono text-[11px] text-slate-500">{row.regionCode ?? "—"}</p>
-                              <RowInput label={`Nama wilayah baris ${row.rowNumber}`} value={draft.regionName ?? row.regionName} onChange={(value) => patchDraft(row, "regionName", value)} />
-                              {row.findings.some((finding) => finding.column?.toLowerCase().includes("region") || finding.code?.toLowerCase().includes("region")) && (
-                                <button type="button" className="mt-1 text-[10px] font-bold text-cyan-700 underline" onClick={() => void saveAlias(row)}>
-                                  Simpan sebagai alias
-                                </button>
-                              )}
-                              {aliasStatus[row.rowId] && <p className="mt-1 text-[10px] text-slate-500">{aliasStatus[row.rowId]}</p>}
-                            </td>
-                            <td className="px-3 py-3"><RowInput label={`Provinsi baris ${row.rowNumber}`} value={draft.province ?? row.province} onChange={(value) => patchDraft(row, "province", value)} /></td>
-                            <td className="px-3 py-3"><RowInput label={`Periode baris ${row.rowNumber}`} type="month" value={draft.period ?? row.period} onChange={(value) => patchDraft(row, "period", value)} /></td>
-                            <td className="px-3 py-3"><RowInput label={`Nominal bruto baris ${row.rowNumber}`} type="number" value={draft.grossAmount ?? row.grossAmount} onChange={(value) => patchDraft(row, "grossAmount", value)} /></td>
-                            <td className="px-3 py-3"><RowInput label={`Bagian provinsi baris ${row.rowNumber}`} type="number" value={draft.shareAmount ?? row.shareAmount} onChange={(value) => patchDraft(row, "shareAmount", value)} /></td>
-                            <td className="px-3 py-3"><RowInput label={`Nominal netto baris ${row.rowNumber}`} type="number" value={draft.netAmount ?? row.netAmount} onChange={(value) => patchDraft(row, "netAmount", value)} /></td>
-                            <td className="px-3 py-3"><RowInput label={`Target baris ${row.rowNumber}`} type="number" value={draft.targetAmount ?? row.targetAmount} onChange={(value) => patchDraft(row, "targetAmount", value)} /></td>
-                            <td className="max-w-72 px-3 py-3">
-                              {row.findings.length === 0 ? <span className="text-emerald-700">Valid</span> : <div className="space-y-1">{row.findings.map((finding) => <p key={finding.findingId} className={`rounded-lg border px-2 py-1 text-[10px] ${findingClasses(finding.severity)}`}>{finding.message}</p>)}</div>}
-                            </td>
-                            <td className="px-3 py-3">
-                              <Button type="button" size="sm" variant="outline" className="gap-1" disabled={updateRowMutation.isPending || Object.keys(draft).length === 0} onClick={() => saveDraft(row)} aria-label={`Simpan perubahan baris ${row.rowNumber}`}>
-                                <Save className="h-3.5 w-3.5" aria-hidden="true" />Simpan
-                              </Button>
-                              {rowSaveFailed && (
-                                <Button type="button" size="sm" variant="ghost" className="mt-1 gap-1 text-rose-700" disabled={updateRowMutation.isPending} onClick={() => retrySave(row)}>
-                                  <RefreshCw className={`h-3.5 w-3.5 ${updateRowMutation.isPending ? "animate-spin" : ""}`} aria-hidden="true" />Coba lagi
-                                </Button>
-                              )}
-                              {rowHasConflict && <p className="mt-1 max-w-40 text-[10px] text-amber-800" role="alert">Perubahan Anda dipertahankan. Baris terbaru sudah dimuat; simpan ulang untuk menerapkan perubahan.</p>}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+                {reviewLayout === "table" ? <ReviewRowTable {...reviewRowsProps} /> : <ReviewRowCards {...reviewRowsProps} />}
 
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <p className="text-xs text-slate-500">Menampilkan {rows.length} dari {rowsQuery.data?.meta.total ?? rows.length} baris.</p>
@@ -697,7 +714,7 @@ export function UploadPage() {
                       : confirmScopeError ?? "Konfirmasi gagal. Periksa status terbaru lalu gunakan tombol coba lagi."}
                   </p>
                 )}
-                {showFindings && <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4"><h3 className="text-sm font-extrabold text-slate-900">Rincian Baris Tidak Valid</h3><ul className="mt-3 space-y-2">{allFindings.length ? allFindings.map((finding) => <li key={finding.findingId} className={`rounded-lg border px-3 py-2 text-xs ${findingClasses(finding.severity)}`}>{finding.message}</li>) : <li className="text-xs text-slate-500">Tidak ada temuan validasi.</li>}</ul></div>}
+                {showFindings && uploadId && <InvalidRowsTable items={invalidRows} uploadId={uploadId} />}
               </>
             )}
           </CardContent>
@@ -754,6 +771,7 @@ export function UploadPage() {
       {cancelled && (
         <Card className="border-slate-200 bg-slate-50 shadow-sm"><CardContent className="flex items-center justify-between gap-4 p-6"><p className="flex items-center gap-2 text-sm font-bold text-slate-700"><X className="h-5 w-5" aria-hidden="true" />Unggahan dibatalkan.</p><Button type="button" variant="outline" onClick={reset}>Unggah Berkas Baru</Button></CardContent></Card>
       )}
+      </div>
     </div>
   );
 }

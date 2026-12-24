@@ -2,15 +2,67 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 
 import { useChoropleth } from "../hooks/useChoropleth";
+import { buildLegendRanges, classIndexFor, jenksBreaks, type ClassificationMethod } from "../lib/classify";
 import { formatCurrency } from "../lib/format";
 
 import { MapPage, type MapStatus, type RegionStat } from "./MapPage";
 
 import type { LegendItem } from "../components/dashboard/LegendCard";
 import type { ToastKind } from "../components/dashboard/ToastContainer";
+import type { ChoroplethResponse, LegendRange } from "../types/geo";
 
 /** One colour per server quantile class (ADR-002: 5 classes). */
 export const MAP_PALETTE = ["#0f4c5c", "#10b981", "#06b6d4", "#f59e0b", "#eab308"] as const;
+
+export const CLASSIFICATION_STORAGE_KEY = "petakeu-map-classification";
+
+const JENKS_UNAVAILABLE_REASON = "Klasifikasi Jenks memerlukan nilai realisasi dan tidak tersedia untuk akses publik.";
+
+function readStoredClassification(): ClassificationMethod {
+  try {
+    return window.localStorage.getItem(CLASSIFICATION_STORAGE_KEY) === "jenks" ? "jenks" : "quantile";
+  } catch {
+    return "quantile";
+  }
+}
+
+function storeClassification(method: ClassificationMethod) {
+  try {
+    window.localStorage.setItem(CLASSIFICATION_STORAGE_KEY, method);
+  } catch {
+    // Storage unavailable (private mode, blocked site data): keep the in-memory choice.
+  }
+}
+
+/**
+ * Jenks reclassification of the displayed collection only (so a drill-down
+ * level is reclassified on its own values). Returns null when there are no
+ * numeric values to classify (public role), in which case the server's
+ * quantile classes stay.
+ */
+function reclassifyJenks(collection: ChoroplethResponse): { collection: ChoroplethResponse; ranges: LegendRange[] } | null {
+  const values = collection.features
+    .map((feature) => feature.properties.value)
+    .filter((value): value is number => typeof value === "number" && Number.isFinite(value));
+  if (values.length === 0) return null;
+  const breaks = jenksBreaks(values, MAP_PALETTE.length);
+  const legend = buildLegendRanges(breaks, "jenks", Math.min(...values));
+  return {
+    collection: {
+      ...collection,
+      features: collection.features.map((feature) => {
+        const value = feature.properties.value;
+        if (typeof value !== "number" || !Number.isFinite(value)) return feature;
+        const classIndex = classIndexFor(value, breaks);
+        return {
+          ...feature,
+          properties: { ...feature.properties, classIndex, classLabel: legend.labels[classIndex] ?? feature.properties.classLabel }
+        };
+      })
+    },
+    ranges: legend.ranges.map(({ min, max, label }) => ({ min, max, label }))
+  };
+}
 
 interface MapRouteProps {
   period: string | undefined;
@@ -30,6 +82,7 @@ export function MapRoute({ period, isPublic, periodsStatus, selectedRegionName, 
   const [searchParams, setSearchParams] = useSearchParams();
   const [legendHighlight, setLegendHighlight] = useState<LegendItem | null>(null);
   const [activeRegion, setActiveRegion] = useState<RegionStat | null>(null);
+  const [classification, setClassificationState] = useState<ClassificationMethod>(readStoredClassification);
   const choropleth = useChoropleth(period, { publicMode: isPublic });
   const data = choropleth.data;
 
@@ -48,11 +101,22 @@ export function MapRoute({ period, isPublic, periodsStatus, selectedRegionName, 
 
   // Honour a server-forced redaction even if the client-side role lookup disagrees.
   const effectivePublic = isPublic || data?.metadata?.public === true;
-  const featureCollection = status === "success" && data ? data : null;
+  const serverCollection = status === "success" && data ? data : null;
+  // A failed background refetch keeps the last good map; MapPage flags it.
+  const staleError = status === "success" && choropleth.isError;
+
+  // Recomputed only when the displayed collection or the method changes; no network.
+  const jenks = useMemo(
+    () => (serverCollection && classification === "jenks" && !effectivePublic ? reclassifyJenks(serverCollection) : null),
+    [serverCollection, classification, effectivePublic]
+  );
+  const featureCollection = jenks?.collection ?? serverCollection;
+  const appliedClassification: ClassificationMethod = jenks ? "jenks" : "quantile";
 
   const legendItems = useMemo<LegendItem[]>(() => {
     if (!featureCollection) return [];
-    return (featureCollection.metadata.legend?.ranges ?? []).map((range, index) => {
+    const ranges = jenks?.ranges ?? featureCollection.metadata.legend?.ranges ?? [];
+    return ranges.map((range, index) => {
       const hasBounds = range.min !== undefined && range.max !== undefined;
       return {
         classIndex: index,
@@ -64,11 +128,16 @@ export function MapRoute({ period, isPublic, periodsStatus, selectedRegionName, 
             : range.label
       };
     });
-  }, [featureCollection, effectivePublic]);
+  }, [featureCollection, jenks, effectivePublic]);
 
   useEffect(() => {
     setLegendHighlight(null);
-  }, [period, effectivePublic]);
+  }, [period, effectivePublic, appliedClassification]);
+
+  const handleClassificationChange = useCallback((method: ClassificationMethod) => {
+    setClassificationState(method);
+    storeClassification(method);
+  }, []);
 
   // Drop a ?region= that does not exist in this period's features.
   useEffect(() => {
@@ -103,6 +172,10 @@ export function MapRoute({ period, isPublic, periodsStatus, selectedRegionName, 
       status={status}
       featureCollection={featureCollection}
       dataUpdatedAt={choropleth.dataUpdatedAt}
+      staleError={staleError}
+      classification={appliedClassification}
+      onClassificationChange={handleClassificationChange}
+      classificationDisabledReason={effectivePublic ? JENKS_UNAVAILABLE_REASON : null}
       legend={legendItems}
       legendHighlight={legendHighlight}
       activeRegion={activeRegion}

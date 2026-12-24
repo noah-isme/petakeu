@@ -30,7 +30,7 @@ petakeu/
 │           ├── api/          # HTTP client
 │           ├── components/   # Shared UI & layout components
 │           ├── hooks/        # React Query custom data hooks
-│           ├── pages/        # Page route components (MapDashboard, AdminDashboard, etc.)
+│           ├── pages/        # Page route components (MapPage, AnalyticsPage, etc.)
 │           └── lib/          # Utilities & formatting functions
 ├── docs/                     # Technical documentation & guides
 ├── monitoring/               # Prometheus rules and Grafana dashboard
@@ -96,8 +96,7 @@ The frontend is a single-page application (SPA) built with **React 18** and **Vi
 
 The application codebase is organized around route-level page views and reusable components:
 
-*   [`pages/MapDashboard`](file:///home/noah/project/petakeu/apps/web/src/pages/MapDashboard.tsx): Interactive map workspace combining Leaflet choropleth layers, quantile legend scales, and period controls.
-*   [`pages/AdminDashboard`](file:///home/noah/project/petakeu/apps/web/src/pages/AdminDashboard.tsx): Comparative fiscal ranking table, RankFin leagues, and DefisitWatch monitoring tabs.
+*   [`pages/MapPage`](file:///home/noah/project/petakeu/apps/web/src/pages/MapPage.tsx): Interactive map workspace combining Leaflet choropleth layers, quantile legend scales, and period controls.
 *   [`pages/AnalyticsPage`](file:///home/noah/project/petakeu/apps/web/src/pages/AnalyticsPage.tsx): Executive KPI, trend, target, YoY, province-comparison, and reporting-matrix views.
 *   [`pages/UploadPage`](file:///home/noah/project/petakeu/apps/web/src/pages/UploadPage.tsx): Regional revenue data upload interface and processing log table.
 
@@ -138,12 +137,13 @@ Application routes are mounted under `/api`:
 | `/api/reports` | [`reports.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/reports.ts) | Report job queuing and presigned download URL retrieval. |
 | `/api/rankfin` | [`rankfin.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/rankfin.ts) | Fiscal ranking calculations and sortable summaries (Redis-cached). |
 | `/api/defisitwatch` | [`defisitwatch.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/defisitwatch.ts) | Regional surplus and deficit monitoring statistics (Redis-cached): `GET /watchlist`, `GET /daerah/:id/penjelasan` (`viewer+`), and `GET /alerts?since=&limit=` (`viewer+`) listing recent IRF alert events from `fiscal_alert_events`, newest first. |
-| `/api/audit-logs` | [`audit.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/audit.ts) | Immutable audit log query endpoint (admin role required). |
-| `/api/analytics` | [`analytics.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/analytics.ts) | Executive analytics overview and revenue-target APIs (`viewer+` reads, `operator+` writes): `GET /overview`, `/rankings`, `/reporting-matrix`, `/reporting-matrix/:regionId/:period` (detail includes `note`), `PUT` / `DELETE /reporting-matrix/:regionId/:period/note` (`operator+`, region-scope checked, audited), `GET` / `POST /targets`. |
-| `/api/approvals` | [`approvals.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/approvals.ts) | Upload approval transitions and fiscal-period lock/unlock actions. List endpoints: `GET /?status=&period=&page=&pageSize=` (`operator`/`admin`; filtered by the caller's region scope) and `GET /periods/locks` (`viewer+`); `GET /:workflowId` (`viewer+`). |
+| `/api/audit-logs` | [`audit.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/audit.ts) | Immutable audit log endpoints (admin role required): `GET /?userId=&event=&action=&resource=&from=&to=&limit=&offset=` (paged JSON) and `GET /export` (same filters; streamed XLSX `petakeu-audit-log.xlsx`, sheet "Log audit", newest first, keyset-paged in batches of 1,000 by `(timestamp, id)`, capped at the 50,000 newest rows, string cells clamped to 32,767 characters with a `…[dipotong]` marker). Bad filters return JSON 400 before any XLSX header. Each export writes one `audit_logs` row (`event = 'audit_logs.export'`, `action = 'export'`, `details = { filters, rowCount, truncated, outcome }` with `outcome` ∈ `completed\|aborted\|failed`); a client abort stops the query loop and never finalises the workbook. |
+| `/api/analytics` | [`analytics.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/analytics.ts) | Executive analytics overview and revenue-target APIs (`viewer+` reads, `operator+` writes): `GET /overview`, `/rankings`, `/reporting-matrix`, `/reporting-matrix/:regionId/:period` (detail includes `note`), `PUT` / `DELETE /reporting-matrix/:regionId/:period/note` (`operator+`, region-scope checked, audited), `GET` / `POST /targets`. `GET /overview` `kpis` also carries `reportingExpected` and `reportingSubmitted` counts (nullable on cached pre-deploy payloads). |
+| `/api/approvals` | [`approvals.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/approvals.ts) | Upload approval transitions and fiscal-period lock/unlock actions. List endpoints: `GET /?status=&period=&page=&pageSize=` (`operator`/`admin`; filtered by the caller's region scope) and `GET /periods/locks` (`viewer+`); `GET /uploads/:workflowId` (`viewer+`). Transitions: `POST /uploads/:id/submit|review|approve|publish`; locks: `POST /periods/:period/lock|unlock` (`admin`). |
 | `/api/region-aliases` | [`region-aliases.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/region-aliases.ts) | Canonical import aliases: list (`viewer+`), create (`operator+`, region-scope checked), update/delete (`admin`). |
 | `/api/rank`, `/api/surplus-defisit` | [`fiscal.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/fiscal.ts) | Fiscal ranking and surplus/deficit endpoints mounted at the API root. |
-| `/api/meta` | [`meta.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/meta.ts) | `GET /freshness` (any authenticated role, including `public`): `{ dataAsOf, mvRefreshedAt, lastUploadId }`; contains no rupiah values. |
+| `/api/meta` | [`meta.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/meta.ts) | `GET /freshness` (any authenticated role, including `public`): `{ dataAsOf, mvRefreshedAt, lastUploadId }`; contains no rupiah values. `GET /health` (`viewer+`): system status envelope `{ data: SystemHealth }` (200 or 503) with component details stripped. |
+| `/api/report-templates` | [`report-templates.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/report-templates.ts) | Shared report-template library: `GET /` and `GET /:id` (`operator+`); `POST /`, `PUT /:id`, `DELETE /:id` (`admin`, audited). Names are unique case-insensitively (409 on conflict); rows record `created_by`/`updated_by`. |
 | `/api/saved-views` | [`saved-views.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/saved-views.ts) | Per-user saved views (`viewer+`): `GET /?page=map\|analytics` (own views), `POST /` (409 on duplicate name), `DELETE /:id` (404 when not the owner). |
 | `/api/me` | [`me.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/me.ts) | `GET /` (any authenticated role): `sub`, `role`, and the caller's effective region scope. |
 | `/api/admin/region-scopes` | [`region-scopes.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/region-scopes.ts) | Region-scope administration (`admin`): `GET /` (known users and scope status), `GET /:userSub`, `PUT /:userSub` (replace the set; audited). |
@@ -320,6 +320,31 @@ Asynchronous background processes are powered by **BullMQ** running on **Redis 7
 
 *   Queues are configured with **3 automatic retry attempts**.
 *   Failed jobs use **exponential backoff** to handle transient database locks or network delays gracefully.
+
+### Approval notifications
+
+Approval transitions send best-effort courtesy e-mails through
+`services/approval-notification-service.ts` (no queue or worker). The approval
+service calls `notifyApprovalTransition(event)` after the transaction commits;
+it is fire-and-forget, never throws and never leaves an unhandled rejection.
+Configuration reuses the SMTP settings (`SMTP_*`, shared `createSmtpTransport`
+in `report-email-service.ts` with 10 s connection/greeting and 20 s socket
+timeouts); the sender is `APPROVAL_EMAIL_FROM` (falling back to
+`REPORT_EMAIL_FROM`, then `EMAIL_FROM`).
+
+| Transition | Recipients |
+|------------|------------|
+| submitted | `APPROVAL_NOTIFY_TO` (unset: skipped with one info log; never `REPORT_EMAIL_TO`) |
+| reviewed with notes ("Catatan review") | submitter, unless the reviewer is the submitter |
+| approved / published | submitter |
+| rejected | reserved, not sent |
+
+The submitter address is read from `approval_workflow_events.metadata.submitterEmail`
+(personal data, see `docs/data-model.md`). With SMTP unconfigured or
+`NODE_ENV=test` the notifier returns before any database query. Log lines carry
+only the workflow id, notification type, recipient count and SMTP error codes —
+never addresses, subjects, notes or raw errors. A link to
+`${APP_PUBLIC_URL}/admin/approvals` is included only when `APP_PUBLIC_URL` is set.
 
 ---
 

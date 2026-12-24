@@ -28,7 +28,7 @@ export function loadEnv(): EnvConfig {
     databaseUrl: process.env.DATABASE_URL,
     redisUrl: process.env.REDIS_URL,
     authSecret: process.env.AUTH_SECRET,
-    authDisabled: process.env.AUTH_DISABLED === 'true' || !process.env.AUTH_SECRET,
+    authDisabled: process.env.AUTH_DISABLED === 'true',
     storageEndpoint: process.env.STORAGE_ENDPOINT ?? 'http://localhost:9000',
     storageAccessKey: process.env.STORAGE_ACCESS_KEY ?? 'admin',
     storageSecretKey: process.env.STORAGE_SECRET_KEY ?? 'password123',
@@ -39,6 +39,22 @@ export function loadEnv(): EnvConfig {
     regionSummaryCacheTtl: Number(process.env.REGION_SUMMARY_CACHE_TTL ?? 180),
     scheduledReports: parseScheduledReportConfig(),
   };
+}
+
+/**
+ * Fail fast when production would run without a usable auth secret. Outside
+ * production the dev fallback in `requireAuth` stays (and warns once).
+ */
+export function assertAuthConfig(env: EnvConfig): void {
+  if (
+    env.nodeEnv === 'production' &&
+    !env.authDisabled &&
+    (!env.authSecret || env.authSecret.length < 32)
+  ) {
+    throw new Error(
+      'AUTH_SECRET must be set to at least 32 characters when NODE_ENV=production (or set AUTH_DISABLED=true explicitly to run without authentication)'
+    );
+  }
 }
 
 export interface AlertConfig {

@@ -56,7 +56,7 @@ export interface ScheduledReportRecord {
   expiresAt?: string;
 }
 
-function readTrimmed(env: NodeJS.ProcessEnv, ...keys: string[]): string | undefined {
+export function readTrimmed(env: NodeJS.ProcessEnv, ...keys: string[]): string | undefined {
   for (const key of keys) {
     const value = env[key]?.trim();
     if (value) return value;
@@ -64,7 +64,7 @@ function readTrimmed(env: NodeJS.ProcessEnv, ...keys: string[]): string | undefi
   return undefined;
 }
 
-function splitValues(value: string | undefined): string[] {
+export function splitValues(value: string | undefined): string[] {
   return value
     ? value
         .split(/[\s,;]+/)
@@ -109,7 +109,7 @@ function readSchedule(
   return undefined;
 }
 
-function parsePort(value: string | undefined, disabledReasons: string[]): number {
+export function parsePort(value: string | undefined, disabledReasons: string[]): number {
   if (!value) return 587;
   const port = Number(value);
   if (Number.isInteger(port) && port > 0 && port <= 65535) return port;

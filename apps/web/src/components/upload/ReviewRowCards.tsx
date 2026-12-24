@@ -1,0 +1,43 @@
+import { ROW_EDIT_FIELDS, RowFieldInput, RowFindings, RowRegionEditor, RowSaveActions, rowHasError } from "./ReviewRowEditor";
+
+import type { ReviewRowsProps } from "./ReviewRowEditor";
+
+/** Small-screen review layout: one card per staged row with the same inline correction controls as the table. */
+export function ReviewRowCards(props: ReviewRowsProps) {
+  return (
+    <ul aria-label="Kartu baris unggahan" className="space-y-3">
+      {props.rows.map((row) => (
+        <li
+          key={row.rowId}
+          data-testid="review-row-card"
+          className={`space-y-3 rounded-2xl border p-4 text-xs ${rowHasError(row) ? "border-rose-200 bg-rose-50/30" : "border-slate-200 bg-white"}`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <p className="font-extrabold text-slate-900">
+              Baris <span className="font-mono tabular-nums">{row.rowNumber}</span>
+            </p>
+          </div>
+          <div>
+            <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">Kode / nama wilayah</p>
+            <RowRegionEditor row={row} editor={props} />
+          </div>
+          <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2">
+            {ROW_EDIT_FIELDS.map((field) => (
+              <div key={field.field}>
+                <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500" aria-hidden="true">{field.heading}</p>
+                <RowFieldInput row={row} field={field} editor={props} />
+              </div>
+            ))}
+          </div>
+          <div>
+            <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">Validasi</p>
+            <RowFindings row={row} />
+          </div>
+          <div>
+            <RowSaveActions row={row} editor={props} />
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}

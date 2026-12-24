@@ -1,7 +1,7 @@
 import { Router } from 'express';
 
 import { metaController } from '../../controllers/meta-controller';
-import { requireAuth } from '../../middleware/auth';
+import { requireAuth, requireRole } from '../../middleware/auth';
 
 export const metaRouter = Router();
 
@@ -37,3 +37,46 @@ export const metaRouter = Router();
  *         $ref: '#/components/responses/InternalServerError'
  */
 metaRouter.get('/freshness', requireAuth, metaController.getFreshness);
+
+/**
+ * @swagger
+ * /meta/health:
+ *   get:
+ *     summary: System health (authenticated)
+ *     description: >
+ *       Status of the database, Redis, object storage and job queues, as in `/healthz`, but
+ *       authenticated (viewer+), with per-component `details` removed, and wrapped in `{ data }`.
+ *       Answers 503 with the same body when the overall status is `unhealthy`.
+ *     tags: [Meta]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       '200':
+ *         description: Healthy or degraded
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     status: { type: string, enum: [healthy, degraded, unhealthy] }
+ *                     checks:
+ *                       type: object
+ *                       additionalProperties:
+ *                         type: object
+ *                         properties:
+ *                           status: { type: string, enum: [healthy, degraded, unhealthy] }
+ *                           latencyMs: { type: number }
+ *                           error: { type: string }
+ *                     timestamp: { type: string, format: date-time }
+ *                     uptime: { type: number }
+ *       '401':
+ *         $ref: '#/components/responses/Unauthorized'
+ *       '403':
+ *         description: Forbidden - the public role may not read component health
+ *       '503':
+ *         description: Unhealthy (same `{ data }` body)
+ */
+metaRouter.get('/health', requireAuth, requireRole('viewer'), metaController.getHealth);

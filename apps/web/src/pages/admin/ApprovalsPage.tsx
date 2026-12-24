@@ -1,10 +1,15 @@
 import { useState, type FormEvent } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { ClipboardCheck, Lock, LockOpen, RefreshCw, X } from "lucide-react";
+import { ClipboardCheck, Lock, LockOpen, X } from "lucide-react";
 
 import { formatPeriod } from "../../components/analytics/analytics-utils";
+import { ConfirmDialog } from "../../components/ui/ConfirmDialog";
+import { QueryState, queryStateProps } from "../../components/ui/QueryState";
 import { useApprovalActions, useApprovals, usePeriodLockActions, usePeriodLocks } from "../../hooks/useApprovals";
+import { formatDateTime } from "../../lib/format";
 import { APPROVAL_STATUS_LABELS } from "../../lib/labels";
+import { useToast } from "../../hooks/useToast";
+import { useUrlFilters, type UrlFilterSpec } from "../../lib/url-filters";
 
 import type { ApprovalStatus, ApprovalWorkflowListItem } from "../../types/approval";
 
@@ -17,20 +22,28 @@ const FILTER_TABS: ReadonlyArray<{ value: ApprovalStatus | "all"; label: string 
   { value: "published", label: "Dipublikasikan" }
 ];
 
+type ApprovalFilters = { status: ApprovalStatus | "all"; page: number };
+
+const APPROVAL_FILTER_SPEC: UrlFilterSpec<ApprovalFilters> = {
+  status: {
+    default: "all",
+    parse: (raw) => (FILTER_TABS.some((tab) => tab.value === raw) ? (raw as ApprovalStatus | "all") : null)
+  },
+  page: {
+    default: 1,
+    parse: (raw) => {
+      const parsed = Number(raw);
+      return Number.isInteger(parsed) && parsed >= 1 ? parsed : null;
+    }
+  }
+};
+
 const STATUS_CLASSES: Record<ApprovalStatus, string> = {
   draft: "border-slate-200 bg-slate-50 text-slate-700",
   under_review: "border-amber-200 bg-amber-50 text-amber-800",
   approved: "border-cyan-200 bg-cyan-50 text-cyan-800",
   published: "border-emerald-200 bg-emerald-50 text-emerald-800"
 };
-
-const dateTimeFormatter = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" });
-
-function formatDateTime(value: string | null | undefined): string {
-  if (!value) return "—";
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "—" : dateTimeFormatter.format(date);
-}
 
 function errorText(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
@@ -44,19 +57,19 @@ function ReviewDialog({
   onClose: () => void;
 }) {
   const [notes, setNotes] = useState(workflow.reviewNotes ?? "");
-  const [error, setError] = useState<string | null>(null);
+  const { addToast } = useToast();
   const { review, approve } = useApprovalActions();
   const busy = review.isPending || approve.isPending;
 
   const runApprove = async () => {
-    setError(null);
     try {
       // The server requires a review before approval; the review also stores the notes.
       await review.mutateAsync({ workflowId: workflow.id, notes: notes.trim() || undefined });
       await approve.mutateAsync(workflow.id);
+      addToast("success", "Unggahan disetujui.");
       onClose();
     } catch (err) {
-      setError(errorText(err, "Gagal menyetujui unggahan."));
+      addToast("error", errorText(err, "Unggahan tidak dapat disetujui."));
     }
   };
 
@@ -87,11 +100,6 @@ function ReviewDialog({
               placeholder="Opsional: hasil pemeriksaan data"
             />
           </label>
-          {error && (
-            <p className="mt-3 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800" role="alert">
-              {error}
-            </p>
-          )}
           <div className="mt-5 flex justify-end gap-2">
             <Dialog.Close className="rounded-full border border-slate-300 px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50">Batal</Dialog.Close>
             <button
@@ -114,21 +122,48 @@ function PeriodLocksPanel() {
   const { lock, unlock } = usePeriodLockActions();
   const [period, setPeriod] = useState("");
   const [reason, setReason] = useState("");
-  const [message, setMessage] = useState<{ kind: "error" | "success"; text: string } | null>(null);
+  const [confirmLock, setConfirmLock] = useState(false);
+  const [confirmUnlock, setConfirmUnlock] = useState<string | null>(null);
+  const { addToast } = useToast();
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (!period) return;
-    setMessage(null);
+    setConfirmLock(true);
+  };
+
+  const runLock = () => {
     lock.mutate(
       { period, reason: reason.trim() || undefined },
       {
         onSuccess: () => {
-          setMessage({ kind: "success", text: `Periode ${formatPeriod(period)} dikunci.` });
+          addToast("success", `Periode ${formatPeriod(period)} dikunci.`);
           setPeriod("");
           setReason("");
+          setConfirmLock(false);
         },
-        onError: (error) => setMessage({ kind: "error", text: errorText(error, "Gagal mengunci periode.") })
+        onError: (error) => {
+          addToast("error", errorText(error, "Periode tidak dapat dikunci."));
+          setConfirmLock(false);
+        }
+      }
+    );
+  };
+
+  const runUnlock = () => {
+    if (!confirmUnlock) return;
+    const target = confirmUnlock;
+    unlock.mutate(
+      { period: target },
+      {
+        onSuccess: () => {
+          addToast("success", `Kunci periode ${formatPeriod(target)} dibuka.`);
+          setConfirmUnlock(null);
+        },
+        onError: (error) => {
+          addToast("error", errorText(error, "Kunci periode tidak dapat dibuka."));
+          setConfirmUnlock(null);
+        }
       }
     );
   };
@@ -142,18 +177,15 @@ function PeriodLocksPanel() {
       <p className="mt-1 text-xs text-slate-500">Periode terkunci menolak unggahan, target, dan laporan baru.</p>
 
       <div className="mt-4">
-        {locksQuery.isError && !locksQuery.data ? (
-          <div className="flex items-center justify-between gap-2 rounded-2xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800" role="alert">
-            <span>Gagal memuat daftar kunci.</span>
-            <button type="button" onClick={() => void locksQuery.refetch()} className="rounded-full border border-rose-300 bg-white px-3 py-1 font-bold">Coba lagi</button>
-          </div>
-        ) : locksQuery.isLoading ? (
-          <p className="text-xs text-slate-500" role="status">Memuat daftar kunci…</p>
-        ) : !locksQuery.data?.length ? (
-          <p className="rounded-2xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-500">Belum ada periode terkunci.</p>
-        ) : (
+        <QueryState
+          {...queryStateProps(locksQuery, !locksQuery.data?.length)}
+          compact
+          loadingLabel="Memuat daftar kunci…"
+          errorTitle="Gagal memuat daftar kunci."
+          emptyTitle="Belum ada periode terkunci."
+        >
           <ul className="space-y-2" aria-label="Periode terkunci">
-            {locksQuery.data.map((item) => (
+            {(locksQuery.data ?? []).map((item) => (
               <li key={item.period} className="flex items-start justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50/60 p-3 text-xs">
                 <div>
                   <p className="font-bold text-amber-900">{formatPeriod(item.period)}</p>
@@ -163,15 +195,7 @@ function PeriodLocksPanel() {
                 <button
                   type="button"
                   disabled={unlock.isPending}
-                  onClick={() =>
-                    unlock.mutate(
-                      { period: item.period },
-                      {
-                        onSuccess: () => setMessage({ kind: "success", text: `Kunci periode ${formatPeriod(item.period)} dibuka.` }),
-                        onError: (error) => setMessage({ kind: "error", text: errorText(error, "Gagal membuka kunci.") })
-                      }
-                    )
-                  }
+                  onClick={() => setConfirmUnlock(item.period)}
                   aria-label={`Buka kunci periode ${formatPeriod(item.period)}`}
                   className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-300 bg-white px-3 py-1 font-bold text-amber-900 hover:bg-amber-100 disabled:opacity-50"
                 >
@@ -181,7 +205,7 @@ function PeriodLocksPanel() {
               </li>
             ))}
           </ul>
-        )}
+        </QueryState>
       </div>
 
       <form onSubmit={submit} className="mt-5 space-y-3 border-t border-slate-100 pt-4">
@@ -214,24 +238,36 @@ function PeriodLocksPanel() {
           <Lock className="h-3.5 w-3.5" aria-hidden="true" />
           {lock.isPending ? "Mengunci…" : "Kunci periode"}
         </button>
-        {message && (
-          <p
-            className={`rounded-xl border p-3 text-xs ${message.kind === "error" ? "border-rose-200 bg-rose-50 text-rose-800" : "border-emerald-200 bg-emerald-50 text-emerald-800"}`}
-            role={message.kind === "error" ? "alert" : "status"}
-          >
-            {message.text}
-          </p>
-        )}
       </form>
+
+      <ConfirmDialog
+        open={confirmLock}
+        title={`Kunci periode ${period ? formatPeriod(period) : ""}?`}
+        description="Periode terkunci menolak unggahan, target, dan laporan baru."
+        confirmLabel="Kunci periode"
+        destructive={false}
+        pending={lock.isPending}
+        onConfirm={runLock}
+        onCancel={() => setConfirmLock(false)}
+      />
+      <ConfirmDialog
+        open={confirmUnlock !== null}
+        title={`Buka kunci periode ${confirmUnlock ? formatPeriod(confirmUnlock) : ""}?`}
+        description="Unggahan, target, dan laporan baru untuk periode ini akan diterima kembali."
+        confirmLabel="Buka kunci"
+        pending={unlock.isPending}
+        onConfirm={runUnlock}
+        onCancel={() => setConfirmUnlock(null)}
+      />
     </section>
   );
 }
 
 export function ApprovalsPage() {
-  const [statusFilter, setStatusFilter] = useState<ApprovalStatus | "all">("all");
-  const [page, setPage] = useState(1);
+  const [{ status: statusFilter, page }, setFilters] = useUrlFilters(APPROVAL_FILTER_SPEC);
   const [reviewing, setReviewing] = useState<ApprovalWorkflowListItem | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [confirmPublish, setConfirmPublish] = useState<string | null>(null);
+  const { addToast } = useToast();
   const approvalsQuery = useApprovals({
     status: statusFilter === "all" ? undefined : statusFilter,
     page,
@@ -242,9 +278,28 @@ export function ApprovalsPage() {
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const items = approvalsQuery.data?.data;
 
-  const runAction = (action: Promise<unknown>, fallback: string) => {
-    setActionError(null);
-    action.catch((error: unknown) => setActionError(errorText(error, fallback)));
+  const runSubmit = (uploadId: string) => {
+    submit.mutate(
+      { uploadId },
+      {
+        onSuccess: () => addToast("success", "Unggahan diajukan untuk ditinjau."),
+        onError: (error) => addToast("error", errorText(error, "Unggahan tidak dapat diajukan."))
+      }
+    );
+  };
+
+  const runPublish = () => {
+    if (!confirmPublish) return;
+    publish.mutate(confirmPublish, {
+      onSuccess: () => {
+        addToast("success", "Unggahan diterbitkan.");
+        setConfirmPublish(null);
+      },
+      onError: (error) => {
+        addToast("error", errorText(error, "Unggahan tidak dapat diterbitkan."));
+        setConfirmPublish(null);
+      }
+    });
   };
 
   return (
@@ -267,10 +322,7 @@ export function ApprovalsPage() {
               type="button"
               role="tab"
               aria-selected={statusFilter === tab.value}
-              onClick={() => {
-                setStatusFilter(tab.value);
-                setPage(1);
-              }}
+              onClick={() => setFilters({ status: tab.value, page: 1 })}
               className={`rounded-full border px-3 py-1.5 text-xs font-bold transition ${
                 statusFilter === tab.value ? "border-emerald-600 bg-emerald-600 text-white" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
               }`}
@@ -280,24 +332,13 @@ export function ApprovalsPage() {
           ))}
         </div>
 
-        {actionError && (
-          <p className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800" role="alert">{actionError}</p>
-        )}
-
         <div className="mt-4">
-          {approvalsQuery.isError && !items ? (
-            <div className="flex items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-800" role="alert">
-              <span>Gagal memuat antrean persetujuan.</span>
-              <button type="button" onClick={() => void approvalsQuery.refetch()} className="inline-flex items-center gap-1 rounded-full border border-rose-300 bg-white px-3 py-1 font-bold">
-                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                Coba lagi
-              </button>
-            </div>
-          ) : !items ? (
-            <p className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-500" role="status">Memuat antrean persetujuan…</p>
-          ) : items.length === 0 ? (
-            <p className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-500">Tidak ada unggahan pada filter ini.</p>
-          ) : (
+          <QueryState
+            {...queryStateProps(approvalsQuery, items?.length === 0)}
+            loadingLabel="Memuat antrean persetujuan…"
+            errorTitle="Gagal memuat antrean persetujuan."
+            emptyTitle="Tidak ada unggahan pada filter ini."
+          >
             <div className="overflow-x-auto rounded-2xl border border-slate-200" tabIndex={0} aria-label="Tabel antrean persetujuan">
               <table className="w-full min-w-[680px] text-left text-xs">
                 <thead className="border-b border-slate-200 bg-slate-100/80 font-bold uppercase text-slate-500">
@@ -310,7 +351,7 @@ export function ApprovalsPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200/60 text-slate-700">
-                  {items.map((item) => (
+                  {(items ?? []).map((item) => (
                     <tr key={item.id} data-testid="approval-row" data-status={item.status}>
                       <th scope="row" className="px-4 py-3 font-bold text-slate-900">
                         {item.upload.filename ?? item.uploadId}
@@ -333,7 +374,7 @@ export function ApprovalsPage() {
                           <button
                             type="button"
                             disabled={submit.isPending}
-                            onClick={() => runAction(submit.mutateAsync({ uploadId: item.uploadId }), "Gagal mengajukan unggahan.")}
+                            onClick={() => runSubmit(item.uploadId)}
                             className="rounded-full border border-slate-300 bg-white px-3 py-1 font-bold text-slate-800 hover:bg-slate-50 disabled:opacity-50"
                           >
                             Ajukan
@@ -352,7 +393,7 @@ export function ApprovalsPage() {
                           <button
                             type="button"
                             disabled={publish.isPending}
-                            onClick={() => runAction(publish.mutateAsync(item.id), "Gagal mempublikasikan unggahan.")}
+                            onClick={() => setConfirmPublish(item.id)}
                             className="rounded-full bg-emerald-700 px-3 py-1 font-bold text-white hover:bg-emerald-800 disabled:opacity-50"
                           >
                             Publikasikan
@@ -365,16 +406,16 @@ export function ApprovalsPage() {
                 </tbody>
               </table>
             </div>
-          )}
+          </QueryState>
         </div>
 
         {total > PAGE_SIZE && (
           <div className="mt-3 flex items-center justify-end gap-2 text-xs">
-            <button type="button" disabled={page <= 1} onClick={() => setPage((value) => value - 1)} className="rounded-full border border-slate-200 px-3 py-1 font-bold disabled:opacity-50">
+            <button type="button" disabled={page <= 1} onClick={() => setFilters({ page: page - 1 })} className="rounded-full border border-slate-200 px-3 py-1 font-bold disabled:opacity-50">
               Sebelumnya
             </button>
             <span className="font-bold text-slate-600">Halaman {page} / {totalPages}</span>
-            <button type="button" disabled={page >= totalPages} onClick={() => setPage((value) => value + 1)} className="rounded-full border border-slate-200 px-3 py-1 font-bold disabled:opacity-50">
+            <button type="button" disabled={page >= totalPages} onClick={() => setFilters({ page: page + 1 })} className="rounded-full border border-slate-200 px-3 py-1 font-bold disabled:opacity-50">
               Berikutnya
             </button>
           </div>
@@ -382,6 +423,16 @@ export function ApprovalsPage() {
       </section>
 
       <PeriodLocksPanel />
+
+      <ConfirmDialog
+        open={confirmPublish !== null}
+        title="Terbitkan data unggahan ini?"
+        description="Data yang diterbitkan dipakai sebagai data resmi pada peta, analitik, dan laporan."
+        confirmLabel="Terbitkan"
+        pending={publish.isPending}
+        onConfirm={runPublish}
+        onCancel={() => setConfirmPublish(null)}
+      />
 
       {reviewing && <ReviewDialog workflow={reviewing} onClose={() => setReviewing(null)} />}
     </div>

@@ -19,7 +19,6 @@
 
 # --- Identifiers: enum values, query keys, URL params, route keys, input types, test ids, import paths (never rendered as copy)
 "../../types/saved-view"
-"../../types/upload"
 "../types/saved-view"
 "../types/upload"
 "./upload-workflow"
@@ -53,12 +52,8 @@
 "upload"
 "upload-approval-status"
 "upload-confirm-error"
-"upload-error"
 "upload-file"
-"upload-form"
 "upload-locked-notice"
-"upload-progress"
-"upload-progress__bar"
 "upload-rows"
 "upload-rows-all"
 "upload-scope-notice"
@@ -93,7 +88,6 @@
 "inline-flex items-center gap-2 rounded-full bg-emerald-700 px-5 py-2.5 text-xs font-bold text-white transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50"
 "rounded-full border border-slate-200 bg-white px-3 py-1 font-bold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
 "sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-lg focus:bg-emerald-700 focus:px-4 focus:py-2 focus:text-sm focus:font-bold focus:text-white"
-"status-banner bg-blue-50 border border-blue-200 rounded-lg p-4 mt-6"
 
 # --- Code fragments and developer comments (JSDoc/inline), not rendered
 " : UPLOAD_STATUS_LABELS[status] ?? "
@@ -106,7 +100,6 @@
 ", review || status === "
 ", status !== "
 "].includes(status)) return "
-"map-overlay error"
 ', icon: Download, path: '
 'Failed to load recent searches'
 's identity and region scope (`
@@ -130,12 +123,10 @@
 "Filter status persetujuan"
 "Konfirmasi gagal. Periksa status terbaru lalu gunakan tombol coba lagi."
 "Status pelaporan setiap kabupaten/kota: Melapor, Terlambat, atau Belum melapor."
->Cek Status Sistem<
 >Detail status belum tersedia.<
 >Pembatalan gagal. Status mungkin berubah di sesi lain; coba lagi setelah memuat status.<
 >Status Data<
 >Status diperbarui otomatis selama ada laporan yang sedang diproses.<
->Status:<
 >Status<
 >Tidak ada daerah dalam status waspada.<
 "Tembolok Redis & agregasi materialized view"
@@ -143,3 +134,67 @@
 # --- Audit filter placeholders that show literal audit `action` / `resource` values to type (identifiers stored in audit_logs)
 "upload atau export"
 "upload atau report"
+"../../types/upload"
+"alias-status"
+"button:not([disabled])"
+"cancel"
+"inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 shadow-xs transition hover:border-emerald-300 hover:text-emerald-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:cursor-not-allowed disabled:opacity-60"
+'input:not([disabled]):not([type="
+"save"
+"select:not([disabled])"
+"textarea:not([disabled])"
+'[tabindex]:not([tabindex="
+`open && isRendered`
+
+# --- Added by ux-recommendations-rollout (copy containing the Indonesian word 'status', class strings, test ids, import paths, comment fragments)
+`, and `
+"../components/upload/InvalidRowsTable"
+"../components/upload/ReviewRowCards"
+"../components/upload/ReviewRowEditor"
+"../components/upload/ReviewRowTable"
+"../components/upload/UploadHistory"
+"../components/upload/useReviewLayout"
+` defaults to `
+`. Defaults to `
+`details`
+` for both 200 and 503). `
+` for invalid input (falls back to `
+"../../lib/upload-errors"
+"../lib/upload-errors"
+` of the uploader (`
+` on the SPA origin). Both 200 and 503 answer `
+" or "
+` or `
+"../pages/upload-workflow"
+"report-submit-hint"
+"rounded-full border border-slate-200 bg-white px-3 py-1 font-bold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+"rounded-full font-bold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50 disabled:cursor-not-allowed"
+`search`
+>Semua status<
+'s providers: React Query (retry off), `
+"sr-only sm:not-sr-only"
+" && status === "
+`status`
+>Status diperbarui otomatis selama ada laporan yang sedang diproses. Menampilkan 100 pekerjaan terbaru.<
+"Status tidak diketahui"
+'s year up to `
+"Tidak ada laporan dengan status ini."
+`, to: period, provinceIds: [], ranking: "
+"Ubah status atau kata kunci pencarian."
+`upload`
+"upload-history-approval"
+"upload-history-card"
+"upload-history-created-by"
+"upload-history-forbidden"
+"upload-history-period"
+"upload-history-row"
+"upload-history-status"
+"upload-panel-riwayat"
+"upload-panel-unggah"
+"upload-phase-label"
+"upload-progress"
+"upload-step"
+"upload-tab-riwayat"
+"upload-tab-unggah"
+") with the full amount in `
+" with up to `

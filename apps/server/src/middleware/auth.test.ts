@@ -150,3 +150,39 @@ describe('regionIds JWT claim', () => {
     });
   });
 });
+
+describe('requireAuth fallback logging', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+    vi.doUnmock('../utils/logger');
+  });
+
+  async function runTwice(env: Record<string, string>) {
+    vi.resetModules();
+    const logger = { warn: vi.fn(), error: vi.fn(), info: vi.fn(), debug: vi.fn() };
+    vi.doMock('../utils/logger', () => ({ logger }));
+    for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v);
+    const { requireAuth } = await import('./auth');
+    const users: unknown[] = [];
+    for (let i = 0; i < 2; i += 1) {
+      const req = { headers: {} } as { headers: Record<string, string>; user?: unknown };
+      requireAuth(req as never, {} as never, () => undefined);
+      users.push(req.user);
+    }
+    return { logger, users };
+  }
+
+  it('warns once in development when AUTH_SECRET is missing and still injects dev-user', async () => {
+    const { logger, users } = await runTwice({ NODE_ENV: 'development', AUTH_SECRET: '', AUTH_DISABLED: '' });
+    expect(users[0]).toEqual({ sub: 'dev-user', role: 'admin' });
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    expect(logger.error).not.toHaveBeenCalled();
+  });
+
+  it('logs at error level once in production with AUTH_DISABLED=true', async () => {
+    const { logger } = await runTwice({ NODE_ENV: 'production', AUTH_SECRET: '', AUTH_DISABLED: 'true' });
+    expect(logger.error).toHaveBeenCalledTimes(1);
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+});

@@ -1,0 +1,47 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+
+import { apiClient } from "../api/client";
+
+import type { ReportTemplateInput } from "../types/report-template";
+
+export const REPORT_TEMPLATES_QUERY_KEY = ["report-templates"] as const;
+
+/** The shared report-template library (operator+ may read; admin writes). */
+export function useReportTemplates(options: { enabled?: boolean } = {}) {
+  return useQuery({
+    queryKey: REPORT_TEMPLATES_QUERY_KEY,
+    queryFn: () => apiClient.listReportTemplates(),
+    enabled: options.enabled ?? true,
+    staleTime: 60 * 1000
+  });
+}
+
+/** One template by id; disabled while `id` is empty. */
+export function useReportTemplate(id: string | null | undefined) {
+  return useQuery({
+    queryKey: [...REPORT_TEMPLATES_QUERY_KEY, id],
+    queryFn: () => apiClient.getReportTemplate(id as string),
+    enabled: Boolean(id)
+  });
+}
+
+/** Create / update / delete (admin); each success refreshes every template query. */
+export function useReportTemplateMutations() {
+  const queryClient = useQueryClient();
+  const invalidate = () => queryClient.invalidateQueries({ queryKey: REPORT_TEMPLATES_QUERY_KEY });
+
+  const create = useMutation({
+    mutationFn: (input: ReportTemplateInput) => apiClient.createReportTemplate(input),
+    onSuccess: invalidate
+  });
+  const update = useMutation({
+    mutationFn: ({ id, input }: { id: string; input: ReportTemplateInput }) => apiClient.updateReportTemplate(id, input),
+    onSuccess: invalidate
+  });
+  const remove = useMutation({
+    mutationFn: (id: string) => apiClient.deleteReportTemplate(id),
+    onSuccess: invalidate
+  });
+
+  return { create, update, remove };
+}

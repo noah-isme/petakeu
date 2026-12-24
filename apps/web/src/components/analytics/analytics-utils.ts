@@ -1,22 +1,11 @@
-import { formatCurrency, formatCurrencyCompact } from "../../lib/format";
+import { formatCurrency, formatCurrencyCompact, formatNumber as formatNumberBase } from "../../lib/format";
 
 import type { AnalyticsOverview } from "../../types/analytics";
-
-const idrFormatter = new Intl.NumberFormat("id-ID", {
-  style: "currency",
-  currency: "IDR",
-  notation: "compact",
-  maximumFractionDigits: 1
-});
-
-const numberFormatter = new Intl.NumberFormat("id-ID", {
-  maximumFractionDigits: 1
-});
 
 export function formatAmount(value: number | null, publicMode = false): string {
   if (publicMode) return "Data terbatas";
   if (value === null || !Number.isFinite(value)) return "—";
-  return idrFormatter.format(value);
+  return formatCurrencyCompact(value, { digits: 1 });
 }
 
 /** Table variant of `formatAmount`: full rupiah ("Rp 16.840.000"), "Data terbatas" for public. */
@@ -34,13 +23,13 @@ export function formatAmountCompact(value: number | null | undefined, publicMode
 
 export function formatNumber(value: number | null): string {
   if (value === null || !Number.isFinite(value)) return "—";
-  return numberFormatter.format(value);
+  return formatNumberBase(value, { digits: 1 });
 }
 
 export function formatPercent(value: number | null, signed = false): string {
   if (value === null || !Number.isFinite(value)) return "—";
   const prefix = signed && value > 0 ? "+" : "";
-  return `${prefix}${numberFormatter.format(value)}%`;
+  return `${prefix}${formatNumberBase(value, { digits: 1 })}%`;
 }
 
 export function formatPeriod(period: string | null | undefined): string {

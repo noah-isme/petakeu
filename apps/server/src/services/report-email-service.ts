@@ -37,7 +37,7 @@ async function fetchReportPdf(downloadUrl: string): Promise<Buffer> {
   return Buffer.from(await response.arrayBuffer());
 }
 
-function escapeHtml(value: string): string {
+export function escapeHtml(value: string): string {
   return value.replace(/[&<>'"]/g, (character) => {
     const entities: Record<string, string> = {
       '&': '&amp;',
@@ -50,12 +50,40 @@ function escapeHtml(value: string): string {
   });
 }
 
-function createTransport(config: ScheduledReportEmailConfig): ReportEmailTransport {
+/** SMTP connection settings shared by every outbound e-mail feature. */
+export interface SmtpConnectionConfig {
+  host: string;
+  port: number;
+  secure: boolean;
+  user?: string;
+  pass?: string;
+}
+
+export interface SmtpTimeouts {
+  connectionTimeout: number;
+  greetingTimeout: number;
+  socketTimeout: number;
+}
+
+/** Bounded timeouts so a hung SMTP server cannot stall a sender indefinitely. */
+export const DEFAULT_SMTP_TIMEOUTS: SmtpTimeouts = {
+  connectionTimeout: 10_000,
+  greetingTimeout: 10_000,
+  socketTimeout: 20_000,
+};
+
+export function createSmtpTransport(
+  config: SmtpConnectionConfig,
+  timeouts: SmtpTimeouts = DEFAULT_SMTP_TIMEOUTS
+): ReportEmailTransport {
   return nodemailer.createTransport({
     host: config.host,
     port: config.port,
     secure: config.secure,
     auth: config.user && config.pass ? { user: config.user, pass: config.pass } : undefined,
+    connectionTimeout: timeouts.connectionTimeout,
+    greetingTimeout: timeouts.greetingTimeout,
+    socketTimeout: timeouts.socketTimeout,
   });
 }
 
@@ -67,7 +95,7 @@ export function createReportEmailDispatcher(
     return async () => false;
   }
 
-  const transport = dependencies.transport ?? createTransport(config);
+  const transport = dependencies.transport ?? createSmtpTransport(config);
   const fetcher = dependencies.fetcher ?? fetchReportPdf;
   const emailLogger = dependencies.logger ?? (defaultLogger as unknown as ReportEmailLogger);
   const skipSending = dependencies.skipSending ?? process.env.NODE_ENV === 'test';

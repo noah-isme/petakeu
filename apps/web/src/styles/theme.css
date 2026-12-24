@@ -19,8 +19,8 @@
 }
 
 .dark {
-  /* Dark theme — deep slate/emerald palette */
-  --bg: 7 10 15;               /* near-black */
+  /* Dark theme — deep slate/emerald palette (aligned with the `.dark` tokens in global.css) */
+  --bg: 2 6 23;                /* #020617 — slate-950, = --color-bg */
   --panel: 15 23 42;           /* #0f172a — slate-900 */
   --panel-glass: rgba(15, 23, 42, 0.75);
   --text: 241 245 249;         /* #f1f5f9 — slate-100 */

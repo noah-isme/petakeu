@@ -253,6 +253,10 @@ export interface AnalyticsOverviewKpis {
   nationalTotal: number;
   momGrowth: number;
   reportingCoverage: number;
+  /** Regencies/cities in scope for the period (denominator of `reportingCoverage`). */
+  reportingExpected: number;
+  /** Regencies/cities with at least one payment reported for the period. */
+  reportingSubmitted: number;
   outlierRegions: AnalyticsOutlierRegion[];
 }
 

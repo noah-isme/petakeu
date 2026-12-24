@@ -72,38 +72,47 @@ export async function logAudit(entry: AuditEntryInput): Promise<void> {
   }
 }
 
-export async function getAuditLogs(params: AuditLogQueryParams = {}): Promise<{ data: AuditLogItem[]; total: number }> {
-  const pool = getPgPool();
+export type AuditLogFilters = Omit<AuditLogQueryParams, 'limit' | 'offset'>;
+
+/** Hard cap on rows written by the audit-log Excel export. */
+export const AUDIT_EXPORT_MAX_ROWS = 50_000;
+
+export interface AuditWhere {
+  /** `WHERE ...` clause (empty string when no filter is set). */
+  clause: string;
+  values: (string | number)[];
+}
+
+/**
+ * Builds the shared audit-log filter clause. Columns are table-qualified so
+ * the clause stays unambiguous next to output aliases and subselects.
+ */
+export function buildAuditWhere(params: AuditLogFilters): AuditWhere {
   const conditions: string[] = [];
   const values: (string | number)[] = [];
-  let idx = 1;
 
-  if (params.userId) {
-    conditions.push(`user_id = $${idx++}`);
-    values.push(params.userId);
-  }
-  if (params.event) {
-    conditions.push(`event = $${idx++}`);
-    values.push(params.event);
-  }
-  if (params.action) {
-    conditions.push(`action = $${idx++}`);
-    values.push(params.action);
-  }
-  if (params.resource) {
-    conditions.push(`resource = $${idx++}`);
-    values.push(params.resource);
-  }
-  if (params.from) {
-    conditions.push(`timestamp >= $${idx++}`);
-    values.push(params.from);
-  }
-  if (params.to) {
-    conditions.push(`timestamp <= $${idx++}`);
-    values.push(params.to);
-  }
+  const add = (sql: (placeholder: string) => string, value: string) => {
+    values.push(value);
+    conditions.push(sql(`$${values.length}`));
+  };
 
-  const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+  if (params.userId) add((p) => `audit_logs.user_id = ${p}`, params.userId);
+  if (params.event) add((p) => `audit_logs.event = ${p}`, params.event);
+  if (params.action) add((p) => `audit_logs.action = ${p}`, params.action);
+  if (params.resource) add((p) => `audit_logs.resource = ${p}`, params.resource);
+  if (params.from) add((p) => `audit_logs.timestamp >= ${p}`, params.from);
+  if (params.to) add((p) => `audit_logs.timestamp <= ${p}`, params.to);
+
+  return {
+    clause: conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '',
+    values,
+  };
+}
+
+export async function getAuditLogs(params: AuditLogQueryParams = {}): Promise<{ data: AuditLogItem[]; total: number }> {
+  const pool = getPgPool();
+  const { clause: whereClause, values } = buildAuditWhere(params);
+  let idx = values.length + 1;
 
   const countSql = `SELECT COUNT(*) AS total FROM audit_logs ${whereClause}`;
   const countRes = await pool.query(countSql, values);
@@ -141,4 +150,73 @@ export async function getAuditLogs(params: AuditLogQueryParams = {}): Promise<{ 
   };
 }
 
-export const auditService = { logAudit, getAuditLogs };
+type AuditLogExportRow = Omit<AuditLogItem, 'timestamp'> & { timestamp_utc: string };
+
+/**
+ * Yields audit rows newest-first in `(timestamp DESC, id DESC)` order, one
+ * keyset-paged query per batch. The cursor is the previous batch's last id;
+ * its timestamp is re-read through a subselect so microsecond precision is
+ * preserved (a JS Date cursor would truncate to milliseconds and skip rows).
+ *
+ * The formatted column is aliased `timestamp_utc` and ORDER BY uses the
+ * table-qualified column: an output column named `timestamp` would shadow
+ * the table column and sort by millisecond text instead.
+ */
+export async function* iterateAuditLogs(
+  params: AuditLogFilters,
+  options: { batchSize?: number; maxRows: number },
+): AsyncGenerator<AuditLogItem> {
+  const batchSize = Math.max(1, options.batchSize ?? 1000);
+  const maxRows = Math.max(0, options.maxRows);
+  const pool = getPgPool();
+  const where = buildAuditWhere(params);
+
+  let yielded = 0;
+  let cursor: string | null = null;
+
+  while (yielded < maxRows) {
+    const values: (string | number)[] = [...where.values];
+    let whereSql = where.clause;
+    if (cursor !== null) {
+      values.push(cursor);
+      const c = `$${values.length}`;
+      const keyset = `(audit_logs.timestamp, audit_logs.id) < ((SELECT a.timestamp FROM audit_logs a WHERE a.id = ${c}::uuid), ${c}::uuid)`;
+      whereSql = whereSql ? `${whereSql} AND ${keyset}` : `WHERE ${keyset}`;
+    }
+    const limit = Math.min(batchSize, maxRows - yielded);
+    values.push(limit);
+
+    const sql = `
+      SELECT
+        audit_logs.id::text AS id,
+        to_char(audit_logs.timestamp AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS timestamp_utc,
+        audit_logs.event,
+        audit_logs.request_id,
+        audit_logs.user_id,
+        audit_logs.action,
+        audit_logs.resource,
+        audit_logs.resource_id,
+        audit_logs.endpoint,
+        audit_logs.method,
+        audit_logs.status_code,
+        audit_logs.ip_address,
+        audit_logs.user_agent,
+        audit_logs.details
+      FROM audit_logs
+      ${whereSql}
+      ORDER BY audit_logs.timestamp DESC, audit_logs.id DESC
+      LIMIT $${values.length}
+    `;
+    const { rows } = await pool.query<AuditLogExportRow>(sql, values);
+
+    for (const { timestamp_utc, ...rest } of rows) {
+      yielded += 1;
+      yield { ...rest, timestamp: timestamp_utc };
+    }
+
+    if (rows.length < limit) return;
+    cursor = rows[rows.length - 1].id;
+  }
+}
+
+export const auditService = { logAudit, getAuditLogs, iterateAuditLogs };

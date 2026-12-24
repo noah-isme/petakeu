@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 
 import { AppError } from '../utils/app-error';
+import { logger } from '../utils/logger';
 
 export const ROLES = ['public', 'viewer', 'operator', 'admin'] as const;
 export type Role = (typeof ROLES)[number];
@@ -39,6 +40,21 @@ declare global {
 
 const AUTH_SECRET = process.env.AUTH_SECRET ?? '';
 const AUTH_DISABLED = process.env.AUTH_DISABLED === 'true';
+
+let fallbackLogged = false;
+
+/** Log once per process the first time the unauthenticated dev fallback is taken. */
+function logFallbackOnce(): void {
+  if (fallbackLogged) return;
+  fallbackLogged = true;
+  if (AUTH_DISABLED && process.env.NODE_ENV === 'production') {
+    logger.error('[auth] AUTH_DISABLED=true in production; every request is treated as admin');
+  } else if (AUTH_DISABLED) {
+    logger.warn('[auth] AUTH_DISABLED=true; all requests run as dev-user/admin');
+  } else {
+    logger.warn('[auth] AUTH_SECRET is not set; all requests run as dev-user/admin (development fallback)');
+  }
+}
 
 export function isRole(value: unknown): value is Role {
   return typeof value === 'string' && (ROLES as readonly string[]).includes(value);
@@ -110,6 +126,7 @@ export function requireAuth(
 ): void {
   // Allow disabling auth for local dev via env flag
   if (AUTH_DISABLED || !AUTH_SECRET) {
+    logFallbackOnce();
     req.user = { sub: 'dev-user', role: 'admin' };
     return next();
   }

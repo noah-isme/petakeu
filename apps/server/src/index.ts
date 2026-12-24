@@ -10,11 +10,12 @@ import { startVisualReportWorker } from './jobs/visual-report-worker';
 import { startAlertEvaluationWorker } from './jobs/alert-evaluation-queue';
 import { startMvRefreshCron } from './jobs/mv-refresh-cron';
 import { startScheduledReportJobs } from './jobs/scheduled-report-cron';
-import { loadEnv } from './config/env';
+import { assertAuthConfig, loadEnv } from './config/env';
 import { startTracing, shutdownTracing } from './utils/tracing';
 import { logger } from './utils/logger';
 
 const env = loadEnv();
+assertAuthConfig(env);
 
 async function main() {
   // Start OpenTelemetry tracing

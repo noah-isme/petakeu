@@ -7,13 +7,14 @@ import type {
   ApprovalWorkflow,
   FiscalPeriodLock
 } from "../types/approval";
-import type { AuditLogQuery, AuditLogResponse } from "../types/audit";
+import type { AuditLogFilters, AuditLogQuery, AuditLogResponse } from "../types/audit";
 import type { FiscalRankingItem, LeagueItem, RecentAlert, RegionRiskDetail, SurplusDeficitItem, WatchlistItem } from "../types/fiscal";
 import type { ChoroplethResponse } from "../types/geo";
-import type { DataFreshness } from "../types/meta";
+import type { DataFreshness, SystemHealth, SystemHealthCheck } from "../types/meta";
 import type { SavedView, SavedViewInput, SavedViewPage } from "../types/saved-view";
 import type { MeResponse, RegionScopeDetail, RegionScopeUser } from "../types/scope";
-import type { Region, RegionSummary } from "../types/region";
+import type { Region } from "../types/region";
+import type { ReportTemplate, ReportTemplateInput } from "../types/report-template";
 import type { ReportJob, ReportJobListParams, ReportRequest } from "../types/report";
 import type { ReportingMatrixDetail, ReportingMatrixNote, RevenueTarget, RevenueTargetInput, RevenueTargetListParams } from "../types/analytics";
 import type {
@@ -27,10 +28,11 @@ import type {
   UploadStatus,
   UploadValidationFinding,
   ValidationSeverity,
-  RegionAlias
+  RegionAlias,
+  RegionAliasUpdate
 } from "../types/upload";
 
-export const DEFAULT_API_TIMEOUT_MS = 30_000;
+const DEFAULT_API_TIMEOUT_MS = 30_000;
 
 export interface RequestOptions extends Omit<RequestInit, "signal"> {
   timeout?: number;
@@ -81,7 +83,7 @@ function errorMessage(payload: unknown, fallback: string): string {
 }
 
 /** Convert a JSON or text response body into the typed API error used by the UI. */
-export function createApiHttpError(status: number, payload: unknown): ApiHttpError {
+function createApiHttpError(status: number, payload: unknown): ApiHttpError {
   return new ApiHttpError(status, errorMessage(payload, `Permintaan gagal (status ${status})`), asObject(payload).details ?? payload);
 }
 
@@ -320,6 +322,44 @@ function normalizeReportingDetail(payload: unknown): ReportingMatrixDetail {
   };
 }
 
+const HEALTH_STATUSES = ["healthy", "degraded", "unhealthy"] as const;
+type ComponentHealthStatus = (typeof HEALTH_STATUSES)[number];
+
+function asHealthStatus(value: unknown): ComponentHealthStatus | null {
+  return typeof value === "string" && (HEALTH_STATUSES as readonly string[]).includes(value)
+    ? (value as ComponentHealthStatus)
+    : null;
+}
+
+function UNKNOWN_SYSTEM_HEALTH(): SystemHealth {
+  return { status: "unknown", checks: {}, timestamp: null, uptime: null };
+}
+
+function normalizeSystemHealth(value: unknown): SystemHealth {
+  const source = asObject(value);
+  const status = asHealthStatus(source.status);
+  if (!status) return UNKNOWN_SYSTEM_HEALTH();
+  const checks: Record<string, SystemHealthCheck> = {};
+  for (const [name, raw] of Object.entries(asObject(source.checks))) {
+    const check = asObject(raw);
+    const checkStatus = asHealthStatus(check.status);
+    if (!checkStatus) continue;
+    const latencyMs = asNumber(check.latencyMs);
+    const error = asString(check.error);
+    checks[name] = {
+      status: checkStatus,
+      ...(latencyMs === null ? {} : { latencyMs }),
+      ...(error === null ? {} : { error })
+    };
+  }
+  return {
+    status,
+    checks,
+    timestamp: asString(source.timestamp),
+    uptime: asNumber(source.uptime)
+  };
+}
+
 function postJson<T>(url: string, body: unknown, options?: RequestOptions): Promise<T> {
   const headers = new Headers(options?.headers);
   if (!headers.has("Content-Type")) {
@@ -336,10 +376,6 @@ export const apiClient = {
       options
     ).then((res) => res.data);
   },
-  getRegionSummary(regionId: string, params: { from?: string; to?: string } = {}, options?: RequestOptions) {
-    const url = buildUrl(`/regions/${regionId}/summary`, params);
-    return fetchJson<RegionSummary>(url, options);
-  },
   getChoropleth(period: string, options?: RequestOptions & { publicMode?: boolean; level?: number }) {
     const { publicMode, level, ...requestOptions } = options ?? {};
     const url = buildUrl("/geo/choropleth", { period, public: publicMode ? "1" : undefined, level });
@@ -354,6 +390,21 @@ export const apiClient = {
   getFreshness(options?: RequestOptions) {
     const url = buildUrl("/meta/freshness");
     return fetchJson<{ data: DataFreshness }>(url, options).then((res) => res.data);
+  },
+  /**
+   * Component health from the authenticated `GET /meta/health` (viewer+), through the normal API base
+   * (never `/healthz` on the SPA origin). Both 200 and 503 answer `{ data: SystemHealth }` and are
+   * returned, not thrown; any other failure (network, parse, 401/403, unexpected body) is "unknown".
+   */
+  async getSystemHealth(options?: RequestOptions): Promise<SystemHealth> {
+    const url = buildUrl("/meta/health");
+    try {
+      const response = await fetchWithTimeout(url, options);
+      if (!response.ok && response.status !== 503) return UNKNOWN_SYSTEM_HEALTH();
+      return normalizeSystemHealth(asObject(await response.json()).data);
+    } catch {
+      return UNKNOWN_SYSTEM_HEALTH();
+    }
   },
   /** DefisitWatch watchlist for a month. The server reads `periode`, not `period`. */
   getWatchlist(period: string, options?: RequestOptions) {
@@ -408,8 +459,12 @@ export const apiClient = {
       throw await responseError(response);
     }
   },
-  listRegionAliases(params: { query?: string; regionId?: string; provinceId?: string } = {}, options?: RequestOptions) {
-    const url = buildUrl("/region-aliases", params);
+  listRegionAliases(
+    params: { query?: string; regionId?: string; provinceId?: string; active?: boolean } = {},
+    options?: RequestOptions
+  ) {
+    const { active, ...rest } = params;
+    const url = buildUrl("/region-aliases", { ...rest, active: active === undefined ? undefined : String(active) });
     return fetchJson<{ data?: RegionAlias[] } | RegionAlias[]>(url, options).then((payload) => {
       if (Array.isArray(payload)) return payload;
       return payload.data ?? [];
@@ -427,6 +482,27 @@ export const apiClient = {
       headers,
       body: JSON.stringify(input)
     }).then((payload) => (asObject(payload).data ?? payload) as RegionAlias);
+  },
+  /** Rename, re-point or (re)activate one alias (admin). */
+  updateRegionAlias(aliasId: string, input: RegionAliasUpdate, options?: RequestOptions) {
+    const url = buildUrl(`/region-aliases/${encodeURIComponent(aliasId)}`);
+    const headers = new Headers(options?.headers);
+    if (!headers.has("Content-Type")) {
+      headers.set("Content-Type", "application/json");
+    }
+    return fetchJson<{ data?: RegionAlias } | RegionAlias>(url, {
+      ...options,
+      method: "PATCH",
+      headers,
+      body: JSON.stringify(input)
+    }).then((payload) => (asObject(payload).data ?? payload) as RegionAlias);
+  },
+  /** Soft-deactivate one alias (admin); the server answers with the updated alias. */
+  deactivateRegionAlias(aliasId: string, options?: RequestOptions) {
+    const url = buildUrl(`/region-aliases/${encodeURIComponent(aliasId)}`);
+    return fetchJson<{ data?: RegionAlias } | RegionAlias>(url, { ...options, method: "DELETE" }).then(
+      (payload) => (asObject(payload).data ?? payload) as RegionAlias
+    );
   },
   async uploadFile(formData: FormData, options?: RequestOptions) {
     const url = buildUrl("/uploads");
@@ -534,10 +610,6 @@ export const apiClient = {
     const url = buildUrl("/reports", { status: params.status, limit: params.limit });
     return fetchJson<{ data: ReportJob[] }>(url, options).then((res) => res.data);
   },
-  getReportJob(jobId: string, options?: RequestOptions) {
-    const url = buildUrl(`/reports/${encodeURIComponent(jobId)}`);
-    return fetchJson<{ data: ReportJob }>(url, options).then((res) => res.data);
-  },
   listApprovals(params: ApprovalListParams = {}, options?: RequestOptions) {
     const url = buildUrl("/approvals", {
       status: params.status,
@@ -547,24 +619,20 @@ export const apiClient = {
     });
     return fetchJson<ApprovalListResponse>(url, options).then((res) => ({ data: res.data ?? [], total: res.total ?? 0 }));
   },
-  getApproval(workflowId: string, options?: RequestOptions) {
-    const url = buildUrl(`/approvals/${encodeURIComponent(workflowId)}`);
-    return fetchJson<{ data: ApprovalWorkflow }>(url, options).then((res) => res.data);
-  },
   submitApproval(uploadId: string, period?: string, options?: RequestOptions) {
     const url = buildUrl(`/approvals/uploads/${encodeURIComponent(uploadId)}/submit`);
     return postJson<{ data: ApprovalWorkflow }>(url, period ? { period } : {}, options).then((res) => res.data);
   },
   reviewApproval(workflowId: string, notes?: string, options?: RequestOptions) {
-    const url = buildUrl(`/approvals/${encodeURIComponent(workflowId)}/review`);
+    const url = buildUrl(`/approvals/uploads/${encodeURIComponent(workflowId)}/review`);
     return postJson<{ data: ApprovalWorkflow }>(url, notes ? { notes } : {}, options).then((res) => res.data);
   },
   approveApproval(workflowId: string, options?: RequestOptions) {
-    const url = buildUrl(`/approvals/${encodeURIComponent(workflowId)}/approve`);
+    const url = buildUrl(`/approvals/uploads/${encodeURIComponent(workflowId)}/approve`);
     return postJson<{ data: ApprovalWorkflow }>(url, {}, options).then((res) => res.data);
   },
   publishApproval(workflowId: string, options?: RequestOptions) {
-    const url = buildUrl(`/approvals/${encodeURIComponent(workflowId)}/publish`);
+    const url = buildUrl(`/approvals/uploads/${encodeURIComponent(workflowId)}/publish`);
     return postJson<{ data: ApprovalWorkflow }>(url, {}, options).then((res) => res.data);
   },
   listPeriodLocks(options?: RequestOptions) {
@@ -596,6 +664,42 @@ export const apiClient = {
   registerTarget(payload: RevenueTargetInput, options?: RequestOptions) {
     const url = buildUrl("/analytics/targets");
     return postJson<{ data: RevenueTarget }>(url, payload, options).then((res) => res.data);
+  },
+  /** Shared report-template library (operator+ read). */
+  listReportTemplates(options?: RequestOptions) {
+    const url = buildUrl("/report-templates");
+    return fetchJson<{ data: ReportTemplate[] }>(url, options).then((res) => res.data ?? []);
+  },
+  getReportTemplate(id: string, options?: RequestOptions) {
+    const url = buildUrl(`/report-templates/${encodeURIComponent(id)}`);
+    return fetchJson<{ data: ReportTemplate }>(url, options).then((res) => res.data);
+  },
+  /** Create a template (admin); the server answers 201, or 409 for a duplicate (case-insensitive) name. */
+  createReportTemplate(input: ReportTemplateInput, options?: RequestOptions) {
+    const url = buildUrl("/report-templates");
+    return postJson<{ data: ReportTemplate }>(url, input, options).then((res) => res.data);
+  },
+  /** Replace a template's name, description, layout and branding (admin). */
+  updateReportTemplate(id: string, input: ReportTemplateInput, options?: RequestOptions) {
+    const url = buildUrl(`/report-templates/${encodeURIComponent(id)}`);
+    const headers = new Headers(options?.headers);
+    if (!headers.has("Content-Type")) {
+      headers.set("Content-Type", "application/json");
+    }
+    return fetchJson<{ data: ReportTemplate }>(url, {
+      ...options,
+      method: "PUT",
+      headers,
+      body: JSON.stringify(input)
+    }).then((res) => res.data);
+  },
+  /** Delete a template (admin); the server answers 204. */
+  async deleteReportTemplate(id: string, options?: RequestOptions): Promise<void> {
+    const url = buildUrl(`/report-templates/${encodeURIComponent(id)}`);
+    const response = await fetchWithTimeout(url, { ...options, method: "DELETE" });
+    if (!response.ok) {
+      throw await responseError(response);
+    }
   },
   /** The current user's saved views, optionally for one page (viewer+). */
   listSavedViews(page?: SavedViewPage, options?: RequestOptions) {
@@ -647,5 +751,22 @@ export const apiClient = {
   listAuditLogs(params: AuditLogQuery, options?: RequestOptions) {
     const url = buildUrl("/audit-logs", { ...params });
     return fetchJson<AuditLogResponse>(url, options);
+  },
+  async exportAuditLogs(filters: AuditLogFilters, options?: RequestOptions) {
+    const url = buildUrl("/audit-logs/export", { ...filters });
+    const response = await fetchWithTimeout(url, {
+      ...options,
+      headers: {
+        ...(options?.headers as Record<string, string> | undefined),
+        Accept: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+      }
+    });
+    if (!response.ok) {
+      throw await responseError(response);
+    }
+    // Re-wrap with this realm's Blob (see downloadUploadTemplate).
+    return new Blob([await response.arrayBuffer()], {
+      type: response.headers.get("content-type") ?? "application/octet-stream"
+    });
   }
 };

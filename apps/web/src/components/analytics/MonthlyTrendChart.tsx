@@ -1,7 +1,11 @@
+import { useState } from "react";
 import { Area, AreaChart, CartesianGrid, Legend, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+
+import { Rupiah } from "../ui/Rupiah";
 
 import { AnalyticsSection } from "./AnalyticsSection";
 import { PublicAnalyticsNotice } from "./AnalyticsState";
+import { ChartDataTable, ChartViewToggle } from "./ChartDataTable";
 import { formatAmount, formatPeriod } from "./analytics-utils";
 
 import type { AnalyticsTrendPoint } from "../../types/analytics";
@@ -12,8 +16,12 @@ interface MonthlyTrendChartProps {
 }
 
 export function MonthlyTrendChart({ data, publicMode = false }: MonthlyTrendChartProps) {
+  const [showTable, setShowTable] = useState(false);
+  const canToggle = data.length > 0 && !publicMode;
+
   return (
     <AnalyticsSection
+      action={canToggle ? <ChartViewToggle showTable={showTable} onChange={setShowTable} /> : undefined}
       title="Tren pendapatan bulanan"
       description="Perbandingan realisasi setoran dengan baseline target pada setiap periode yang tersedia."
       eyebrow="Tren"
@@ -24,27 +32,38 @@ export function MonthlyTrendChart({ data, publicMode = false }: MonthlyTrendChar
         </div>
       ) : publicMode ? (
         <PublicAnalyticsNotice message="Grafik nominal disembunyikan dalam mode publik. Metrik agregat yang aman akan tetap ditampilkan oleh API." />
+      ) : showTable ? (
+        <ChartDataTable
+          caption="Data tren realisasi dan target pendapatan bulanan"
+          rows={data}
+          getRowKey={(row) => row.period}
+          columns={[
+            { key: "period", header: "Periode", render: (row) => formatPeriod(row.period) },
+            { key: "actual", header: "Realisasi", numeric: true, render: (row) => <Rupiah value={row.actual} compact={false} /> },
+            { key: "target", header: "Target", numeric: true, render: (row) => <Rupiah value={row.target} compact={false} /> }
+          ]}
+        />
       ) : (
         <div className="h-72 w-full" role="img" aria-label="Grafik tren realisasi dan target pendapatan bulanan">
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 8 }}>
               <defs>
                 <linearGradient id="analytics-actual-fill" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#10b981" stopOpacity={0.28} />
-                  <stop offset="95%" stopColor="#10b981" stopOpacity={0.02} />
+                  <stop offset="5%" stopColor="var(--color-chart-actual)" stopOpacity={0.28} />
+                  <stop offset="95%" stopColor="var(--color-chart-actual)" stopOpacity={0.02} />
                 </linearGradient>
               </defs>
-              <CartesianGrid stroke="#e2e8f0" strokeDasharray="4 4" vertical={false} />
-              <XAxis dataKey="period" tickFormatter={formatPeriod} tickLine={false} axisLine={false} tick={{ fill: "#64748b", fontSize: 11 }} />
-              <YAxis tickFormatter={(value) => formatAmount(Number(value))} tickLine={false} axisLine={false} width={84} tick={{ fill: "#64748b", fontSize: 11 }} />
+              <CartesianGrid stroke="var(--color-chart-grid)" strokeDasharray="4 4" vertical={false} />
+              <XAxis dataKey="period" tickFormatter={formatPeriod} tickLine={false} axisLine={false} tick={{ fill: "var(--color-chart-axis)", fontSize: 11 }} />
+              <YAxis tickFormatter={(value) => formatAmount(Number(value))} tickLine={false} axisLine={false} width={84} tick={{ fill: "var(--color-chart-axis)", fontSize: 11 }} />
               <Tooltip
                 labelFormatter={(label) => formatPeriod(String(label))}
                 formatter={(value, name) => [formatAmount(Number(value)), name === "actual" ? "Realisasi" : "Target"]}
-                contentStyle={{ borderRadius: 14, borderColor: "#cbd5e1", fontSize: 12 }}
+                contentStyle={{ borderRadius: 14, borderColor: "var(--color-chart-tooltip-border)", fontSize: 12 }}
               />
               <Legend formatter={(value) => (value === "actual" ? "Realisasi" : "Target")} wrapperStyle={{ fontSize: 12 }} />
-              <Area type="monotone" dataKey="actual" stroke="#059669" strokeWidth={2.5} fill="url(#analytics-actual-fill)" connectNulls />
-              <Line type="monotone" dataKey="target" stroke="#8b5cf6" strokeWidth={2} strokeDasharray="6 5" dot={false} connectNulls />
+              <Area type="monotone" dataKey="actual" stroke="var(--color-chart-actual-strong)" strokeWidth={2.5} fill="url(#analytics-actual-fill)" connectNulls />
+              <Line type="monotone" dataKey="target" stroke="var(--color-chart-target)" strokeWidth={2} strokeDasharray="6 5" dot={false} connectNulls />
             </AreaChart>
           </ResponsiveContainer>
         </div>

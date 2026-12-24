@@ -409,7 +409,7 @@ function App() {
             <Route path="/login" element={<PublicRoute><LoginPage /></PublicRoute>} />
             <Route path="/" element={
               <PrivateRoute>
-                <MainLayout />
+                <AppLayout />
               </PrivateRoute>
             } />
           </Routes>
