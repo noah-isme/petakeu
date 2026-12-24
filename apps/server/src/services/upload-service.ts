@@ -746,19 +746,29 @@ export async function updateRegionAlias(
   const actorId = actor.id;
   const existing = await getPgPool().query('SELECT * FROM region_aliases WHERE id = $1', [aliasId]);
   if (existing.rows.length === 0) throw new AppError('Alias wilayah tidak ditemukan', 404);
+  const alias = input.alias === undefined ? String(existing.rows[0].alias) : input.alias.trim();
+  if (input.alias !== undefined && (!alias || alias.length > 200)) throw new AppError('Alias harus berisi 1-200 karakter', 400);
+  const normalized = normalizeAlias(alias);
+  if (!normalized) throw new AppError('Alias harus berisi huruf atau angka', 400);
   const regionContext = await regionAliasContext(input.regionId ?? String(existing.rows[0].region_id));
   const regionId = regionContext.regionId;
   // Admin-only route today (admin is unrestricted); checked anyway so a role change cannot open a hole.
   await assertRegionsInScope(actor, [String(existing.rows[0].region_id), regionId]);
-  const alias = input.alias === undefined ? String(existing.rows[0].alias) : input.alias.trim();
-  const normalized = normalizeAlias(alias);
-  const result = await getPgPool().query(
-    `UPDATE region_aliases SET alias = $2, normalized_alias = $3, region_id = $4,
-        level = $5, parent_id = $6, active = COALESCE($7, active), updated_by = $8, updated_at = NOW()
-     WHERE id = $1 RETURNING *`,
-    [aliasId, alias, normalized, regionId, regionContext.level, regionContext.parentId, input.active ?? null, actorId],
-  );
-  return aliasRow(result.rows[0]);
+  try {
+    const result = await getPgPool().query(
+      `UPDATE region_aliases SET alias = $2, normalized_alias = $3, region_id = $4,
+          level = $5, parent_id = $6, active = COALESCE($7, active), updated_by = $8, updated_at = NOW()
+       WHERE id = $1 RETURNING *`,
+      [aliasId, alias, normalized, regionId, regionContext.level, regionContext.parentId, input.active ?? null, actorId],
+    );
+    return aliasRow(result.rows[0]);
+  } catch (error) {
+    const pg = error as { code?: string; constraint?: string };
+    if (pg?.code === '23505' && pg.constraint === 'region_aliases_scope_idx') {
+      throw new AppError('Alias sudah ada dalam cakupan ini', 409);
+    }
+    throw error;
+  }
 }
 
 export async function deactivateRegionAlias(aliasId: string, actor: ScopeActor): Promise<RegionAlias> {
