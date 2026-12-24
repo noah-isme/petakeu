@@ -37,6 +37,12 @@ vi.mock("../../services/approval-service", async () => {
       listWorkflows: vi.fn(),
       listFiscalPeriodLocks: vi.fn(),
       getWorkflow: vi.fn(),
+      submitUpload: vi.fn(),
+      reviewWorkflow: vi.fn(),
+      approveWorkflow: vi.fn(),
+      publishWorkflow: vi.fn(),
+      lockFiscalPeriod: vi.fn(),
+      unlockFiscalPeriod: vi.fn(),
     },
   };
 });
@@ -153,7 +159,7 @@ describe("GET /api/approvals", () => {
 });
 
 describe("GET /api/approvals/periods/locks", () => {
-  it("returns the locks shape for a viewer and is not shadowed by /:workflowId", async () => {
+  it("returns the locks shape for a viewer and is a fixed path", async () => {
     const { status, body } = await get("/api/approvals/periods/locks", viewer);
     expect(status).toBe(200);
     expect(body).toEqual({
@@ -165,5 +171,60 @@ describe("GET /api/approvals/periods/locks", () => {
   it("rejects the public role", async () => {
     const { status } = await get("/api/approvals/periods/locks", { sub: "p", role: "public" });
     expect(status).toBe(403);
+  });
+});
+
+async function send(method: string, path: string, user?: { sub: string; role: string }) {
+  const response = await fetch(`${baseUrl}${path}`, {
+    method,
+    headers: { "content-type": "application/json", ...(user ? { "x-test-user": JSON.stringify(user) } : {}) },
+    body: method === "GET" ? undefined : "{}",
+  });
+  return response.status;
+}
+
+describe("approval route consolidation", () => {
+  it("returns 404 for removed route variants", async () => {
+    const removedPosts = [
+      "/api/approvals/up-1/submit",
+      "/api/approvals/submit",
+      "/api/approvals/wf-1/review",
+      "/api/approvals/wf-1/approve",
+      "/api/approvals/wf-1/publish",
+      "/api/approvals/review",
+      "/api/approvals/approve",
+      "/api/approvals/publish",
+      "/api/approvals/periods/lock",
+      "/api/approvals/periods/unlock",
+    ];
+    for (const path of removedPosts) {
+      expect(await send("POST", path, admin), path).toBe(404);
+    }
+    expect(await send("GET", "/api/approvals/wf-1", admin)).toBe(404);
+  });
+
+  it("routes kept paths to the service", async () => {
+    vi.mocked(approvalService.submitUpload).mockResolvedValue(listItem as never);
+    vi.mocked(approvalService.reviewWorkflow).mockResolvedValue(listItem as never);
+    vi.mocked(approvalService.approveWorkflow).mockResolvedValue(listItem as never);
+    vi.mocked(approvalService.publishWorkflow).mockResolvedValue(listItem as never);
+    vi.mocked(approvalService.lockFiscalPeriod).mockResolvedValue({} as never);
+    vi.mocked(approvalService.unlockFiscalPeriod).mockResolvedValue({} as never);
+    vi.mocked(approvalService.getWorkflow).mockResolvedValue(listItem as never);
+
+    expect(await send("POST", "/api/approvals/uploads/up-1/submit", operator)).toBe(200);
+    expect(approvalService.submitUpload).toHaveBeenCalledWith("up-1", expect.anything(), undefined);
+    expect(await send("POST", "/api/approvals/uploads/wf-1/review", operator)).toBe(200);
+    expect(approvalService.reviewWorkflow).toHaveBeenCalledWith("wf-1", expect.anything(), expect.anything());
+    expect(await send("POST", "/api/approvals/uploads/wf-1/approve", admin)).toBe(200);
+    expect(approvalService.approveWorkflow).toHaveBeenCalledWith("wf-1", expect.anything());
+    expect(await send("POST", "/api/approvals/uploads/wf-1/publish", admin)).toBe(200);
+    expect(approvalService.publishWorkflow).toHaveBeenCalledWith("wf-1", expect.anything());
+    expect(await send("POST", "/api/approvals/periods/2026-07/lock", admin)).toBe(200);
+    expect(approvalService.lockFiscalPeriod).toHaveBeenCalledWith("2026-07", expect.anything(), undefined);
+    expect(await send("POST", "/api/approvals/periods/2026-07/unlock", admin)).toBe(200);
+    expect(approvalService.unlockFiscalPeriod).toHaveBeenCalledWith("2026-07", expect.anything(), undefined);
+    expect(await send("GET", "/api/approvals/uploads/wf-1", viewer)).toBe(200);
+    expect(approvalService.getWorkflow).toHaveBeenCalledWith("wf-1");
   });
 });

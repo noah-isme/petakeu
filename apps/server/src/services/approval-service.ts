@@ -5,9 +5,11 @@ import { AppError } from '../utils/app-error';
 import { dbPeriod } from '../utils/db-period';
 import { APPROVAL_STATUSES as APPROVAL_STATUS_VALUES } from '../types/approval';
 
+import { notifyApprovalTransition } from './approval-notification-service';
 import { assertUploadRegionsInScope } from './scope-service';
 
 import type { PoolClient } from 'pg';
+import type { ApprovalNotificationEvent } from '../types/approval-notification';
 import type {
   ApprovalActor,
   ApprovalListOptions,
@@ -255,6 +257,15 @@ async function appendTransition(
   );
 }
 
+/** Fire-and-forget courtesy e-mail; must never affect the committed action. */
+function notifyAfterCommit(event: ApprovalNotificationEvent): void {
+  try {
+    notifyApprovalTransition(event);
+  } catch (_err) {
+    // Best-effort: the transition has already committed.
+  }
+}
+
 export async function submitUpload(
   uploadId: string,
   actor: ApprovalActor,
@@ -263,7 +274,7 @@ export async function submitUpload(
   requireActor(actor, 'operator');
   const explicitPeriod = normalizeFiscalPeriod(requestedPeriod, false);
 
-  return withTransaction(async (client) => {
+  const result = await withTransaction(async (client) => {
     const uploadResult = await client.query(
       `SELECT id::text, status, summary
          FROM uploads
@@ -339,10 +350,13 @@ export async function submitUpload(
 
     await appendTransition(client, workflowId, 'submit', 'draft', 'under_review', actor, null, {
       period: derivedPeriod ?? null,
+      submitterEmail: actor.email ?? null,
     });
 
     return rowToWorkflow(updatedResult.rows[0] as ApprovalRow);
   });
+  notifyAfterCommit({ type: 'submitted', workflow: result, actor });
+  return result;
 }
 
 export async function reviewWorkflow(
@@ -355,7 +369,7 @@ export async function reviewWorkflow(
     throw new AppError('Catatan tinjauan maksimal 4000 karakter', 400);
   }
 
-  return withTransaction(async (client) => {
+  const result = await withTransaction(async (client) => {
     const workflow = await loadWorkflow(client, identifier, true);
     await assertUploadRegionsInScope(client, String(workflow.upload_id), actor);
     if (workflow.status !== 'under_review') {
@@ -397,6 +411,8 @@ export async function reviewWorkflow(
 
     return rowToWorkflow(updatedResult.rows[0] as ApprovalRow);
   });
+  notifyAfterCommit({ type: 'reviewed', workflow: result, actor, notes: input.notes ?? null });
+  return result;
 }
 
 export async function approveWorkflow(
@@ -405,7 +421,7 @@ export async function approveWorkflow(
 ): Promise<ApprovalWorkflow> {
   requireActor(actor, 'admin');
 
-  return withTransaction(async (client) => {
+  const result = await withTransaction(async (client) => {
     const workflow = await loadWorkflow(client, identifier, true);
     if (workflow.status !== 'under_review') {
       throw new AppError(`Transisi persetujuan dari status ${String(workflow.status)} tidak valid`, 409);
@@ -429,6 +445,8 @@ export async function approveWorkflow(
     await appendTransition(client, String(workflow.id), 'approve', 'under_review', 'approved', actor);
     return rowToWorkflow(updatedResult.rows[0] as ApprovalRow);
   });
+  notifyAfterCommit({ type: 'approved', workflow: result, actor });
+  return result;
 }
 
 export async function publishWorkflow(
@@ -437,7 +455,7 @@ export async function publishWorkflow(
 ): Promise<ApprovalWorkflow> {
   requireActor(actor, 'admin');
 
-  return withTransaction(async (client) => {
+  const result = await withTransaction(async (client) => {
     const workflow = await loadWorkflow(client, identifier, true);
     if (workflow.status !== 'approved') {
       throw new AppError(`Transisi persetujuan dari status ${String(workflow.status)} tidak valid`, 409);
@@ -458,6 +476,8 @@ export async function publishWorkflow(
     await appendTransition(client, String(workflow.id), 'publish', 'approved', 'published', actor);
     return rowToWorkflow(updatedResult.rows[0] as ApprovalRow);
   });
+  notifyAfterCommit({ type: 'published', workflow: result, actor });
+  return result;
 }
 
 export async function getWorkflow(identifier: string): Promise<ApprovalWorkflow> {
