@@ -20,8 +20,8 @@ Complete reference for all environment variables in the Petakeu monorepo.
 | `STORAGE_ACCESS_KEY` | **Yes** (prod) | `admin` | MinIO/S3 access key |
 | `STORAGE_SECRET_KEY` | **Yes** (prod) | `password123` | MinIO/S3 secret key |
 | `STORAGE_REGION` | No | `us-east-1` | S3 region (required for AWS S3) |
-| `AUTH_SECRET` | **Yes** (prod) | — | JWT signing secret (min 32 chars). Generate: `openssl rand -base64 32` |
-| `AUTH_DISABLED` | No | `true` | Set to `true` to bypass JWT auth entirely (dev only). Must be `false` in production. |
+| `AUTH_SECRET` | **Yes** (prod) | — | JWT signing secret (min 32 chars). Startup fails when `NODE_ENV=production` and it is missing/shorter than 32 chars, unless `AUTH_DISABLED=true`. Outside production a missing secret falls back to `dev-user`/admin and warns once. Generate: `openssl rand -base64 32` |
+| `AUTH_DISABLED` | No | `true` | Set to `true` to bypass JWT auth entirely (dev only). Must be `false` in production; if `true` in production the server starts but logs an error once. A missing `AUTH_SECRET` no longer implies this flag. |
 | `AUTH_ISSUER` | No | `petakeu` | JWT issuer claim |
 | `AUTH_AUDIENCE` | No | `petakeu-api` | JWT audience claim |
 | `UPLOAD_REQUIRE_CONFIRMATION` | No | `false` | Stage uploaded rows for validation/review and require explicit confirmation before persistence. Set to `true` when the staged ingestion workflow is enabled. |
@@ -40,6 +40,9 @@ Complete reference for all environment variables in the Petakeu monorepo.
 | `REPORT_EMAIL_FROM` | No | — | Sender address for scheduled report emails |
 | `REPORT_EMAIL_TO` | No | — | Comma/space-separated recipient addresses |
 | `REPORT_EMAIL_SUBJECT` | No | `Petakeu Executive Revenue Summary` | Subject prefix for automated report emails |
+| `APPROVAL_NOTIFY_TO` | No | — | Comma/space-separated reviewer/approver addresses for approval "submitted" e-mails. Unset: submission e-mails are skipped and logged once. No fallback to `REPORT_EMAIL_TO`. Submitter e-mails (review notes, approved, published) require the JWT `email` claim; the address is stored in the submit event `metadata.submitterEmail` (personal data). |
+| `APPROVAL_EMAIL_FROM` | No | `REPORT_EMAIL_FROM`, then `EMAIL_FROM` | Sender address for approval notification e-mails (also needs `SMTP_HOST`) |
+| `APP_PUBLIC_URL` | No | — | Optional public base URL used for links in approval e-mails |
 | `ALERTS_ENABLED` | No | `true` | Set to `false` to disable IRF alert evaluation entirely (kill switch; no queries run). Evaluation runs via the `alert-evaluation` BullMQ queue after each MV refresh cron and after an upload is confirmed. |
 | `ALERTS_MIN_COVERAGE` | No | `0.8` | Minimum share (0-1) of regencies that must have reported for a period before alerts are evaluated. Below it the run is skipped and logged at warn. Lower it if provinces are uploaded one at a time. |
 | `EMAIL_TO` | No | — | Recipient(s) of the IRF alert digest (comma-separated). There is no default recipient: without `EMAIL_TO` (or without `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`) alerts are recorded as pending and sent in one digest once email is configured. |
@@ -58,6 +61,8 @@ Complete reference for all environment variables in the Petakeu monorepo.
 | `VITE_SCENARIO` | No | `normal` | MSW mock data scenario. Options: `normal`, `spike`, `missing-geometry`, `high-income`, `deficit-crisis`. Can also use `?scenario=` |
 | `VITE_MAP_TILE_URL` | No | CartoDB Dark | Custom map tile URL template |
 | `VITE_MAP_TILE_ATTRIBUTION` | No | CartoDB/OSM | Map tile attribution HTML |
+| `VITE_MAP_TILE_URL_DARK` | No | CartoDB Dark Matter | Map tile URL template used when dark mode is active |
+| `VITE_MAP_TILE_ATTRIBUTION_DARK` | No | CartoDB/OSM | Map tile attribution HTML used when dark mode is active |
 | `VITE_ENABLE_ADMIN_DASHBOARD` | No | `true` | Show admin navigation items |
 | `VITE_ENABLE_REPORTS` | No | `true` | Enable reports feature |
 

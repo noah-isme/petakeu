@@ -352,6 +352,29 @@ Primary key `(user_sub, region_id)`; index `user_region_scopes_region_idx (regio
 `ON DELETE RESTRICT` prevents a region deletion from silently removing an
 operator's last scope row (which would make them unrestricted).
 
+### 8e. `report_templates` - Report-Builder Templates
+
+Created in `009_report_templates.sql`; ownership added in
+`019_report_templates_ownership.sql`. One shared library (not per-user). Templates
+do not yet affect generated reports.
+
+| Column | Type | Constraints | Description |
+|--------|------|-------------|-------------|
+| `id` | `UUID` | `PRIMARY KEY DEFAULT gen_random_uuid()` | Template identifier |
+| `name` | `TEXT` | `NOT NULL` | Display name (unique case-insensitively) |
+| `description` | `TEXT` | | Optional description |
+| `layout_config` | `JSONB` | `NOT NULL DEFAULT '[]'` | Section layout |
+| `branding_config` | `JSONB` | `NOT NULL DEFAULT '{}'` | Branding/header options |
+| `is_default` | `BOOLEAN` | `NOT NULL DEFAULT false` | At most one default |
+| `created_by` / `updated_by` | `TEXT` | nullable | JWT `sub` of creator / last editor (added in 019) |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT NOW()` | Timestamps |
+
+Indexes: `report_templates_default_idx` (unique partial on `is_default = true`),
+`report_templates_created_at_idx`, and `report_templates_name_lower_idx`
+(`UNIQUE (lower(name))`, 019; existing duplicate names are suffixed with the first 8
+characters of their id before the index is created). `report_jobs.template_id`
+references this table (`ON DELETE SET NULL`).
+
 ### 9. `mv_payments_with_cut` - Materialized View
 
 Pre-aggregated payments with 15% cut and quantile classification for fast choropleth queries.
@@ -515,6 +538,7 @@ ORDER BY month;
 | 012 | `reporting_matrix_notes` (reporting-matrix cell notes) | Pending release |
 | 013 | `saved_views` (per-user saved views) | Pending release |
 | 014 | `user_region_scopes` (region-scoped operator accounts) | Pending release |
+| 019 | `report_templates` ownership columns (`created_by`, `updated_by`) + unique `lower(name)` index | Pending release |
 
 ### Future Migrations
 

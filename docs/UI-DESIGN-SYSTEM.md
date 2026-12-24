@@ -84,50 +84,48 @@ Using Tailwind's 4px base spacing:
 
 ## Components
 
-### Stat Cards (`StatCard`)
+### Cards
 
-Purpose: Display key metrics with optional trends
+KPI tiles and content containers are built from `Card` (`components/ui/card.tsx`).
 
-Features:
-- Gradient backgrounds for visual hierarchy
-- Icon support
-- Trend indicators with directional arrows
-- Hover effects with shadow transitions
-- Variants: success, warning, danger, info, purple
+### Currency (`Rupiah`)
 
-Usage:
+`components/ui/Rupiah.tsx`. Always use it to render money.
+
 ```tsx
-<StatCard
-  variant="success"
-  title="Total Realisasi"
-  value="Rp 34.000.000"
-  description="Periode Agustus 2025"
-  icon={<DollarSign className="w-6 h-6 text-green-600" />}
-  trend={{ value: 12.5, isPositive: true }}
-/>
+<Rupiah value={16_840_000_000} />          // "Rp 16,8 M", full value in title
+<Rupiah value={value} compact={false} />   // full "Rp 16.840.000.000"
+<Rupiah value={null} />                    // "—"
+<Rupiah value={value} publicMode />        // "Data terbatas"
 ```
 
-### Animated Cards (`AnimatedCard`)
+Renders `tabular-nums`; right-align it in table cells.
 
-Purpose: Interactive content containers
+### Toasts (`useToast`)
 
-Features:
-- Hover lift animation (`-translate-y-1`)
-- Smooth shadow transitions
-- Optional glow effect
-- Consistent border styling
+`useToast()` (`ToastProvider` in the app shell) raises toasts for mutation results.
+Success/info toasts use `role="status"`; errors use `role="alert"`. Prefer it over
+inline ad-hoc messages for admin mutations.
 
-Usage:
+### URL filters (`useUrlFilters`)
+
+`lib/url-filters.ts`. Typed, URL-backed page filters with defaults omitted from the
+URL, `parse` clamping, `replace` navigation, and preservation of unrelated params
+(`period`, `region`, `public`, `scenario`). Concurrent patches in one tick compose.
+Use `pickGlobalParams` (`lib/global-params.ts`) when navigating between pages so
+page-local filters do not leak.
+
 ```tsx
-<AnimatedCard hover glow>
-  <AnimatedCardHeader>
-    <AnimatedCardTitle>Title</AnimatedCardTitle>
-    <AnimatedCardDescription>Description</AnimatedCardDescription>
-  </AnimatedCardHeader>
-  <AnimatedCardContent>
-    {/* Content */}
-  </AnimatedCardContent>
-</AnimatedCard>
+const [filters, setFilters] = useUrlFilters({ tab: { default: "unggah" } });
+```
+
+### Test helper (`renderWithProviders`)
+
+`src/test/render.tsx`. Wraps the UI in `QueryClientProvider` (retry off),
+`MemoryRouter` and `ToastProvider`.
+
+```tsx
+const { queryClient } = renderWithProviders(<Page />, { initialEntries: ["/uploads?tab=riwayat"] });
 ```
 
 ### Tabs (`Tabs`)

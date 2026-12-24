@@ -30,9 +30,9 @@ Comprehensive security guide for Petakeu covering authentication, authorization,
 
 **Status:** Implemented — `src/middleware/auth.ts` menggunakan library `jsonwebtoken` untuk memverifikasi token Bearer.
 
-**Development mode:** Set `AUTH_DISABLED=true` untuk bypass auth (default di dev). Semua request diberikan user `dev-user` dengan role `admin`.
+**Development mode:** Set `AUTH_DISABLED=true` untuk bypass auth (default di dev). Semua request diberikan user `dev-user` dengan role `admin`. Jika `AUTH_SECRET` kosong di luar production, fallback yang sama berlaku dan peringatan dicatat satu kali per proses.
 
-**Production mode:** Set `AUTH_SECRET` ke secret JWT yang kuat (min 32 karakter). `AUTH_DISABLED` harus `false` atau tidak di-set.
+**Production mode:** Set `AUTH_SECRET` ke secret JWT yang kuat (min 32 karakter). `AUTH_DISABLED` harus `false` atau tidak di-set. Server menolak start (`NODE_ENV=production`) bila `AUTH_SECRET` kosong atau kurang dari 32 karakter, kecuali `AUTH_DISABLED=true` di-set eksplisit (dicatat sebagai error).
 
 ```typescript
 // Token Structure
