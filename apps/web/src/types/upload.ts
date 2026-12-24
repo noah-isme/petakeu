@@ -95,6 +95,14 @@ export interface RegionAlias {
   provinceId?: string;
   provinceName?: string;
   active?: boolean;
+  region?: { code?: string; name: string };
+  updatedAt?: string;
+}
+
+export interface RegionAliasUpdate {
+  alias?: string;
+  regionId?: string;
+  active?: boolean;
 }
 
 export interface UploadErrorDetail {
@@ -134,6 +142,8 @@ export interface UploadRecord {
   warningCount?: number;
   /** Approval workflow for this upload; `null` when never submitted (absent on older APIs). */
   approval?: UploadApprovalRef | null;
+  /** JWT `sub` of the uploader (`uploads.created_by`); absent on APIs that do not emit it. */
+  createdBy?: string | null;
 }
 
 export interface UploadCreated {
