@@ -1,13 +1,17 @@
 import { useEffect, useMemo, useState } from "react";
-import { RefreshCw, Target } from "lucide-react";
+import { Target } from "lucide-react";
 
 import { ApiHttpError } from "../../api/client";
 import { formatPeriod } from "../../components/analytics/analytics-utils";
+import { ConfirmDialog } from "../../components/ui/ConfirmDialog";
+import { QueryState } from "../../components/ui/QueryState";
+import { Rupiah } from "../../components/ui/Rupiah";
 import { usePeriodLocks } from "../../hooks/useApprovals";
 import { usePeriods } from "../../hooks/usePeriods";
 import { useRegions } from "../../hooks/useRegions";
 import { useRegisterTarget, useTargets } from "../../hooks/useTargets";
-import { formatCurrency } from "../../lib/format";
+import { useToast } from "../../hooks/useToast";
+import { useUrlFilters, type UrlFilterSpec } from "../../lib/url-filters";
 
 import type { Region } from "../../types/region";
 
@@ -16,7 +20,13 @@ export const LOCKED_TARGET_MESSAGE = "Periode terkunci; target tidak dapat diuba
 
 const REGION_PAGE_SIZE = 1000;
 
-type RowState = { kind: "saving" } | { kind: "saved" } | { kind: "error"; text: string };
+// Key tp avoids clashing with the global period param owned by App.tsx.
+type TargetFilters = { tp: string; prov: string };
+
+const TARGET_FILTER_SPEC: UrlFilterSpec<TargetFilters> = {
+  tp: { default: "", parse: (raw) => (/^\d{4}-(0[1-9]|1[0-2])$/.test(raw) ? raw : null) },
+  prov: { default: "" }
+};
 
 function currentMonth(): string {
   const now = new Date();
@@ -26,7 +36,7 @@ function currentMonth(): string {
 function saveErrorText(error: unknown): string {
   if (error instanceof ApiHttpError && error.status === 409) return LOCKED_TARGET_MESSAGE;
   if (error instanceof ApiHttpError && error.status === 403) return "Anda tidak berwenang mengubah target.";
-  return error instanceof Error && error.message ? error.message : "Gagal menyimpan target.";
+  return error instanceof Error && error.message ? error.message : "Target tidak dapat disimpan.";
 }
 
 function parseTargetInput(value: string): number | null {
@@ -48,8 +58,10 @@ function TargetRow({
   locked: boolean;
 }) {
   const [draft, setDraft] = useState(currentTarget === undefined ? "" : String(currentTarget));
-  const [state, setState] = useState<RowState | null>(null);
+  const [inputError, setInputError] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
   const registerTarget = useRegisterTarget();
+  const { addToast } = useToast();
 
   // Sync the draft when the stored target changes (e.g. after a save refetch).
   // Rows are keyed by region + period, so a period change remounts the row.
@@ -61,17 +73,28 @@ function TargetRow({
   const unchanged = parsed !== null && parsed === currentTarget;
   const inputId = `target-${region.id}`;
 
-  const save = () => {
+  const requestSave = () => {
     if (parsed === null) {
-      setState({ kind: "error", text: "Masukkan angka target yang valid (≥ 0)." });
+      setInputError("Masukkan angka target yang valid (≥ 0).");
       return;
     }
-    setState({ kind: "saving" });
+    setInputError(null);
+    setConfirming(true);
+  };
+
+  const confirmSave = () => {
+    if (parsed === null) return;
     registerTarget.mutate(
       { regionId: region.id, period, target: parsed },
       {
-        onSuccess: () => setState({ kind: "saved" }),
-        onError: (error) => setState({ kind: "error", text: saveErrorText(error) })
+        onSuccess: () => {
+          addToast("success", `Target ${region.name} tersimpan.`);
+          setConfirming(false);
+        },
+        onError: (error) => {
+          addToast("error", saveErrorText(error));
+          setConfirming(false);
+        }
       }
     );
   };
@@ -81,8 +104,8 @@ function TargetRow({
       <th scope="row" className="px-4 py-3 font-bold text-slate-900">
         {region.name}
       </th>
-      <td className="px-4 py-3 tabular-nums" data-testid="target-current">
-        {currentTarget === undefined ? "—" : formatCurrency(currentTarget)}
+      <td className="px-4 py-3 text-right tabular-nums" data-testid="target-current">
+        <Rupiah value={currentTarget} compact={false} />
       </td>
       <td className="px-4 py-3">
         <label htmlFor={inputId} className="sr-only">
@@ -98,10 +121,10 @@ function TargetRow({
           disabled={locked}
           onChange={(event) => {
             setDraft(event.target.value);
-            setState(null);
+            setInputError(null);
           }}
           onKeyDown={(event) => {
-            if (event.key === "Enter") save();
+            if (event.key === "Enter") requestSave();
           }}
           className="w-full min-w-[160px] rounded-xl border border-slate-200 px-3 py-1.5 text-sm tabular-nums outline-none focus:border-emerald-500 disabled:bg-slate-50"
           placeholder="Rupiah"
@@ -111,24 +134,36 @@ function TargetRow({
         <div className="flex flex-col items-start gap-1">
           <button
             type="button"
-            onClick={save}
-            disabled={locked || state?.kind === "saving" || draft.trim() === "" || unchanged}
+            onClick={requestSave}
+            disabled={locked || registerTarget.isPending || draft.trim() === "" || unchanged}
             aria-label={`Simpan target ${region.name}`}
             className="rounded-full bg-emerald-700 px-3 py-1 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-50"
           >
-            {state?.kind === "saving" ? "Menyimpan…" : "Simpan"}
+            {registerTarget.isPending ? "Menyimpan…" : "Simpan"}
           </button>
-          {state?.kind === "saved" && (
-            <span className="text-[11px] font-bold text-emerald-700" role="status">
-              Tersimpan
-            </span>
-          )}
-          {state?.kind === "error" && (
+          {inputError && (
             <span className="text-[11px] font-bold text-rose-700" role="alert">
-              {state.text}
+              {inputError}
             </span>
           )}
         </div>
+        <ConfirmDialog
+          open={confirming}
+          title="Simpan target?"
+          description={
+            <>
+              <p className="font-bold">{region.name}</p>
+              <p className="mt-1">
+                <Rupiah value={currentTarget} compact={false} /> → <Rupiah value={parsed} compact={false} />
+              </p>
+            </>
+          }
+          confirmLabel="Simpan target"
+          destructive={false}
+          pending={registerTarget.isPending}
+          onConfirm={confirmSave}
+          onCancel={() => setConfirming(false)}
+        />
       </td>
     </tr>
   );
@@ -136,15 +171,13 @@ function TargetRow({
 
 export function TargetsPage() {
   const periodsQuery = usePeriods();
-  const [period, setPeriod] = useState<string>("");
-  const [provinceId, setProvinceId] = useState<string>("");
+  const [{ tp, prov }, setFilters] = useUrlFilters(TARGET_FILTER_SPEC);
 
-  // Default to the newest month with data, else the current month.
-  useEffect(() => {
-    if (period) return;
-    if (periodsQuery.data?.length) setPeriod(periodsQuery.data[0]);
-    else if (periodsQuery.isError || (periodsQuery.isSuccess && !periodsQuery.data?.length)) setPeriod(currentMonth());
-  }, [period, periodsQuery.data, periodsQuery.isError, periodsQuery.isSuccess]);
+  // Default (not written to the URL) to the newest month with data, else the current month.
+  let defaultPeriod = "";
+  if (periodsQuery.data?.length) defaultPeriod = periodsQuery.data[0];
+  else if (periodsQuery.isError || (periodsQuery.isSuccess && !periodsQuery.data?.length)) defaultPeriod = currentMonth();
+  const period = tp || defaultPeriod;
 
   const provincesQuery = useRegions({ level: "province", pageSize: REGION_PAGE_SIZE });
   const provinces = useMemo(
@@ -152,9 +185,7 @@ export function TargetsPage() {
     [provincesQuery.data]
   );
 
-  useEffect(() => {
-    if (!provinceId && provinces.length) setProvinceId(provinces[0].id);
-  }, [provinceId, provinces]);
+  const provinceId = prov || provinces[0]?.id || "";
 
   const regenciesQuery = useRegions(
     { level: "regency", parent: provinceId || undefined, pageSize: REGION_PAGE_SIZE },
@@ -208,7 +239,7 @@ export function TargetsPage() {
             <input
               type="month"
               value={period}
-              onChange={(event) => setPeriod(event.target.value)}
+              onChange={(event) => setFilters({ tp: event.target.value })}
               className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-500"
             />
           </label>
@@ -216,11 +247,11 @@ export function TargetsPage() {
             Provinsi
             <select
               value={provinceId}
-              onChange={(event) => setProvinceId(event.target.value)}
+              onChange={(event) => setFilters({ prov: event.target.value })}
               disabled={!provinces.length}
               className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-500"
             >
-              {!provinces.length && <option value="">Memuat provinsi…</option>}
+              {!provinces.length && <option value="">Pilih provinsi</option>}
               {provinces.map((province) => (
                 <option key={province.id} value={province.id}>
                   {province.name}
@@ -237,37 +268,25 @@ export function TargetsPage() {
         )}
 
         <div className="mt-4">
-          {failed ? (
-            <div className="flex items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-800" role="alert">
-              <span>Gagal memuat data target.</span>
-              <button
-                type="button"
-                onClick={() => {
-                  void provincesQuery.refetch();
-                  void regenciesQuery.refetch();
-                  void targetsQuery.refetch();
-                }}
-                className="inline-flex items-center gap-1 rounded-full border border-rose-300 bg-white px-3 py-1 font-bold"
-              >
-                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                Coba lagi
-              </button>
-            </div>
-          ) : loading || !period ? (
-            <p className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-500" role="status">
-              Memuat daftar wilayah dan target…
-            </p>
-          ) : regencies.length === 0 ? (
-            <p className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-500">
-              Tidak ada kabupaten/kota untuk provinsi ini.
-            </p>
-          ) : (
+          <QueryState
+            isLoading={loading || !period}
+            isError={failed}
+            isEmpty={regencies.length === 0}
+            onRetry={() => {
+              void provincesQuery.refetch();
+              void regenciesQuery.refetch();
+              void targetsQuery.refetch();
+            }}
+            loadingLabel="Memuat daftar wilayah dan target…"
+            errorTitle="Gagal memuat data target."
+            emptyTitle="Tidak ada kabupaten/kota untuk provinsi ini."
+          >
             <div className="overflow-x-auto rounded-2xl border border-slate-200" tabIndex={0} aria-label="Tabel target pendapatan">
               <table className="w-full min-w-[640px] text-left text-xs">
                 <thead className="border-b border-slate-200 bg-slate-100/80 font-bold uppercase text-slate-500">
                   <tr>
                     <th scope="col" className="px-4 py-3">Kabupaten/Kota</th>
-                    <th scope="col" className="px-4 py-3">Target saat ini</th>
+                    <th scope="col" className="px-4 py-3 text-right">Target saat ini</th>
                     <th scope="col" className="px-4 py-3">Target baru (Rp)</th>
                     <th scope="col" className="px-4 py-3">Aksi</th>
                   </tr>
@@ -285,7 +304,7 @@ export function TargetsPage() {
                 </tbody>
               </table>
             </div>
-          )}
+          </QueryState>
         </div>
         <p className="mt-3 text-[11px] text-slate-500">Impor target dari Excel belum tersedia; isi target per baris.</p>
       </section>

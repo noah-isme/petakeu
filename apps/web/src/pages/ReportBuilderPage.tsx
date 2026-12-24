@@ -1,15 +1,14 @@
 import { useState } from "react";
-import { ArrowDown, ArrowUp, Check, Eye, FileEdit, FileText, Image as ImageIcon, Layout, LayoutTemplate, Plus, Save, Settings2, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Eye, FilePlus2, FileEdit, FileText, Image as ImageIcon, Layout, LayoutTemplate, Plus, Save, Settings2, Trash2 } from "lucide-react";
 
-type SectionType = "executive-summary" | "heatmap-snapshot" | "top-10-rank" | "fiscal-gap-analysis" | "custom-text";
+import { TemplateLibrary } from "../components/reports/TemplateLibrary";
+import { useReportTemplateMutations, useReportTemplates } from "../hooks/useReportTemplates";
+import { useToast } from "../hooks/useToast";
+import { formatDateLong } from "../lib/format";
 
-interface ReportSection {
-  id: string;
-  type: SectionType;
-  title: string;
-}
+import type { ReportSection, ReportSectionType, ReportTemplate, ReportTemplateBranding, ReportTemplateInput } from "../types/report-template";
 
-const AVAILABLE_SECTIONS: { type: SectionType; label: string }[] = [
+const AVAILABLE_SECTIONS: { type: ReportSectionType; label: string }[] = [
   { type: "executive-summary", label: "Ringkasan Eksekutif" },
   { type: "heatmap-snapshot", label: "Cuplikan Peta Panas" },
   { type: "top-10-rank", label: "10 Peringkat Teratas" },
@@ -17,21 +16,38 @@ const AVAILABLE_SECTIONS: { type: SectionType; label: string }[] = [
   { type: "custom-text", label: "Blok Teks Bebas" },
 ];
 
-export function ReportBuilderPage() {
-  const [sections, setSections] = useState<ReportSection[]>([
-    { id: "1", type: "executive-summary", title: "Ringkasan Eksekutif" },
-    { id: "2", type: "heatmap-snapshot", title: "Cuplikan Peta Panas" },
-  ]);
+const DEFAULT_SECTIONS: ReportSection[] = [
+  { id: "1", type: "executive-summary", title: "Ringkasan Eksekutif" },
+  { id: "2", type: "heatmap-snapshot", title: "Cuplikan Peta Panas" },
+];
 
-  const [settings, setSettings] = useState({
-    instansiName: "Kementerian Keuangan",
-    pejabatName: "",
-    pejabatNIP: "",
-    includeAnnexes: true,
-  });
+const DEFAULT_BRANDING: ReportTemplateBranding = {
+  instansiName: "Kementerian Keuangan",
+  pejabatName: "",
+  pejabatNIP: "",
+  includeAnnexes: true,
+};
+
+const TEMPLATE_NAME_MAX_LENGTH = 80;
+const TEMPLATE_DESCRIPTION_MAX_LENGTH = 500;
+
+function errorMessage(error: unknown, fallback: string): string {
+  return error instanceof Error && error.message ? error.message : fallback;
+}
+
+export function ReportBuilderPage() {
+  const { addToast } = useToast();
+  const templatesQuery = useReportTemplates();
+  const { create, update, remove } = useReportTemplateMutations();
+
+  const [templateId, setTemplateId] = useState<string | null>(null);
+  const [templateName, setTemplateName] = useState("");
+  const [templateDescription, setTemplateDescription] = useState("");
+  const [sections, setSections] = useState<ReportSection[]>(DEFAULT_SECTIONS);
+  const [settings, setSettings] = useState<ReportTemplateBranding>(DEFAULT_BRANDING);
 
   const [activeTab, setActiveTab] = useState<"builder" | "preview">("builder");
-  const [showToast, setShowToast] = useState(false);
+  const saving = create.isPending || update.isPending;
 
   const moveSection = (index: number, direction: "up" | "down") => {
     if (direction === "up" && index === 0) return;
@@ -50,7 +66,7 @@ export function ReportBuilderPage() {
     setSections(sections.filter(s => s.id !== id));
   };
 
-  const addSection = (type: SectionType, title: string) => {
+  const addSection = (type: ReportSectionType, title: string) => {
     setSections([
       ...sections,
       {
@@ -61,9 +77,56 @@ export function ReportBuilderPage() {
     ]);
   };
 
-  const handleSave = () => {
-    setShowToast(true);
-    setTimeout(() => setShowToast(false), 3000);
+  const resetToNew = () => {
+    setTemplateId(null);
+    setTemplateName("");
+    setTemplateDescription("");
+    setSections(DEFAULT_SECTIONS);
+    setSettings(DEFAULT_BRANDING);
+  };
+
+  const loadTemplate = (template: ReportTemplate) => {
+    setTemplateId(template.id);
+    setTemplateName(template.name);
+    setTemplateDescription(template.description ?? "");
+    setSections(template.layout);
+    setSettings(template.branding);
+    addToast("info", `Templat "${template.name}" dimuat.`);
+  };
+
+  const handleSave = async () => {
+    const name = templateName.trim();
+    if (!name) {
+      addToast("error", "Nama templat wajib diisi sebelum menyimpan.");
+      return;
+    }
+    const description = templateDescription.trim();
+    const input: ReportTemplateInput = {
+      name,
+      description: description ? description : null,
+      layout: sections,
+      branding: settings,
+    };
+    try {
+      const saved = templateId
+        ? await update.mutateAsync({ id: templateId, input })
+        : await create.mutateAsync(input);
+      setTemplateId(saved.id);
+      setTemplateName(saved.name);
+      addToast("success", `Templat "${saved.name}" berhasil disimpan.`);
+    } catch (error) {
+      addToast("error", errorMessage(error, "Gagal menyimpan templat."));
+    }
+  };
+
+  const handleDelete = async (template: ReportTemplate) => {
+    try {
+      await remove.mutateAsync(template.id);
+      if (template.id === templateId) resetToNew();
+      addToast("success", `Templat "${template.name}" dihapus.`);
+    } catch (error) {
+      addToast("error", errorMessage(error, "Gagal menghapus templat."));
+    }
   };
 
   return (
@@ -77,10 +140,10 @@ export function ReportBuilderPage() {
               Penyusun Templat Laporan
             </h1>
             <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-              Rancang templat laporan resmi dengan modul visualisasi.
+              Templat disimpan untuk digunakan kembali di halaman ini; belum memengaruhi laporan yang dibuat.
             </p>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <div className="flex items-center rounded-lg border border-slate-200 bg-white p-1 shadow-sm dark:border-slate-800 dark:bg-slate-900">
               <button
                 type="button"
@@ -109,11 +172,20 @@ export function ReportBuilderPage() {
             </div>
             <button
               type="button"
-              onClick={handleSave}
-              className="flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-emerald-700"
+              onClick={resetToNew}
+              className="flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              <FilePlus2 className="h-4 w-4" />
+              Templat baru
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleSave()}
+              disabled={saving}
+              className="flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-emerald-700 disabled:opacity-60"
             >
               <Save className="h-4 w-4" />
-              Simpan Templat
+              {saving ? "Menyimpan…" : "Simpan templat"}
             </button>
           </div>
         </header>
@@ -122,6 +194,54 @@ export function ReportBuilderPage() {
           <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
             {/* Left Column: Sections & Settings */}
             <div className="flex flex-col gap-6 lg:col-span-1">
+              {/* Template identity */}
+              <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+                <div className="mb-4 flex items-center gap-2 border-b border-slate-100 pb-3 dark:border-slate-800">
+                  <LayoutTemplate className="h-5 w-5 text-slate-500" />
+                  <h2 className="font-semibold text-slate-800 dark:text-slate-200">
+                    {templateId ? "Sunting templat" : "Templat baru"}
+                  </h2>
+                </div>
+                <div className="space-y-4">
+                  <div>
+                    <label htmlFor="template-name" className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">
+                      Nama templat
+                    </label>
+                    <input
+                      id="template-name"
+                      type="text"
+                      required
+                      maxLength={TEMPLATE_NAME_MAX_LENGTH}
+                      value={templateName}
+                      onChange={(e) => setTemplateName(e.target.value)}
+                      placeholder="mis. Laporan Bulanan Standar"
+                      className="w-full rounded-md border border-slate-300 bg-transparent px-3 py-2 text-sm placeholder-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 dark:border-slate-700 dark:text-white"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="template-description" className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">
+                      Deskripsi templat
+                    </label>
+                    <textarea
+                      id="template-description"
+                      rows={2}
+                      maxLength={TEMPLATE_DESCRIPTION_MAX_LENGTH}
+                      value={templateDescription}
+                      onChange={(e) => setTemplateDescription(e.target.value)}
+                      className="w-full rounded-md border border-slate-300 bg-transparent px-3 py-2 text-sm placeholder-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 dark:border-slate-700 dark:text-white"
+                    />
+                  </div>
+                </div>
+              </section>
+
+              <TemplateLibrary
+                query={templatesQuery}
+                activeId={templateId}
+                onLoad={loadTemplate}
+                onDelete={handleDelete}
+                deletePending={remove.isPending}
+              />
+
               {/* Template Settings */}
               <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
                 <div className="mb-4 flex items-center gap-2 border-b border-slate-100 pb-3 dark:border-slate-800">
@@ -307,7 +427,7 @@ export function ReportBuilderPage() {
               {/* Tanda Tangan */}
               <div className="mt-16 pt-8 flex justify-end">
                 <div className="text-center w-64">
-                  <p className="mb-20 text-sm">Jakarta, {new Date().toLocaleDateString('id-ID')}</p>
+                  <p className="mb-20 text-sm">Jakarta, {formatDateLong(new Date())}</p>
                   <p className="font-bold underline text-sm">{settings.pejabatName.trim() || "—"}</p>
                   <p className="text-sm mt-1">NIP. {settings.pejabatNIP.trim() || "—"}</p>
                 </div>
@@ -323,14 +443,6 @@ export function ReportBuilderPage() {
           </div>
         )}
       </div>
-
-      {/* Toast Notification */}
-      {showToast && (
-        <div className="fixed bottom-6 right-6 flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-3 text-sm font-medium text-white shadow-lg animate-in slide-in-from-bottom-4">
-          <Check className="h-5 w-5" />
-          Templat laporan berhasil disimpan.
-        </div>
-      )}
     </main>
   );
 }

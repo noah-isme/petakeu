@@ -1,8 +1,38 @@
 import { Download, RefreshCw } from "lucide-react";
+import { useMemo } from "react";
+
+import { formatDateTime } from "../../lib/format";
+import { paginate } from "../../lib/table";
+import { useUrlFilters, type UrlFilterSpec } from "../../lib/url-filters";
+import { QueryState } from "../ui/QueryState";
 
 import { REPORT_STATUS_LABELS, reportDisplayStatus, reportPeriodLabel, type ReportJobDisplayStatus } from "./report-job-utils";
 
-import type { ReportJob } from "../../types/report";
+import type { ReportJob, ReportStatus } from "../../types/report";
+
+const PAGE_SIZE = 10;
+
+type StatusFilter = "all" | ReportStatus;
+
+const STATUS_FILTER_OPTIONS: Array<{ value: StatusFilter; label: string }> = [
+  { value: "all", label: "Semua" },
+  { value: "queued", label: "Antrean" },
+  { value: "processing", label: "Diproses" },
+  { value: "completed", label: "Selesai" },
+  { value: "failed", label: "Gagal" }
+];
+
+const FILTER_VALUES = new Set<string>(STATUS_FILTER_OPTIONS.map((option) => option.value));
+
+interface JobFilters extends Record<string, string | number> {
+  js: StatusFilter;
+  jp: number;
+}
+
+const FILTER_SPEC: UrlFilterSpec<JobFilters> = {
+  js: { default: "all", parse: (raw) => (FILTER_VALUES.has(raw) ? (raw as StatusFilter) : null) },
+  jp: { default: 1, parse: (raw) => (/^\d+$/.test(raw) && Number(raw) >= 1 ? Number(raw) : null) }
+};
 
 interface MyReportJobsProps {
   jobs: ReportJob[] | undefined;
@@ -22,13 +52,6 @@ const STATUS_CLASSES: Record<ReportJobDisplayStatus, string> = {
   expired: "border-slate-200 bg-slate-100 text-slate-500"
 };
 
-const requestedAtFormatter = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" });
-
-function formatRequestedAt(value: string): string {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "—" : requestedAtFormatter.format(date);
-}
-
 export function MyReportJobs({
   jobs,
   isLoading,
@@ -38,22 +61,42 @@ export function MyReportJobs({
   regeneratingJobId,
   highlightedJobId
 }: MyReportJobsProps) {
+  const [filters, setFilters] = useUrlFilters(FILTER_SPEC);
+  const filtered = useMemo(
+    () => (filters.js === "all" ? (jobs ?? []) : (jobs ?? []).filter((job) => job.status === filters.js)),
+    [jobs, filters.js]
+  );
+  const page = paginate(filtered, filters.jp, PAGE_SIZE);
+  const visibleJobs = page.rows;
+
   return (
     <section className="rounded-[24px] border border-slate-100 bg-white p-6 shadow-xs" aria-labelledby="my-reports-title">
       <div className="mb-4">
         <h3 id="my-reports-title" className="text-lg font-bold text-slate-900 font-['Outfit']">Laporan saya</h3>
-        <p className="text-xs text-slate-500">Status diperbarui otomatis selama ada laporan yang sedang diproses.</p>
+        <p className="text-xs text-slate-500">Status diperbarui otomatis selama ada laporan yang sedang diproses. Menampilkan 100 pekerjaan terbaru.</p>
       </div>
-      {isError && !jobs ? (
-        <div className="flex items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-800" role="alert">
-          <span>Gagal memuat daftar laporan.</span>
-          <button type="button" onClick={onRetry} className="rounded-full border border-rose-300 bg-white px-3 py-1 font-bold hover:bg-rose-100">Coba lagi</button>
-        </div>
-      ) : isLoading && !jobs ? (
-        <p className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-500" role="status">Memuat daftar laporan…</p>
-      ) : !jobs?.length ? (
-        <p className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-500">Belum ada laporan yang Anda minta.</p>
-      ) : (
+      <label className="mb-3 inline-flex items-center gap-2 text-xs font-bold text-slate-700">
+        Status
+        <select
+          value={filters.js}
+          onChange={(event) => setFilters({ js: event.target.value as StatusFilter, jp: 1 })}
+          className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-medium outline-none focus:border-emerald-500"
+        >
+          {STATUS_FILTER_OPTIONS.map((option) => (
+            <option key={option.value} value={option.value}>{option.label}</option>
+          ))}
+        </select>
+      </label>
+      <QueryState
+        isLoading={isLoading && !jobs}
+        isError={isError && !jobs}
+        isEmpty={filtered.length === 0}
+        onRetry={onRetry}
+        loadingLabel="Memuat daftar laporan…"
+        errorTitle="Gagal memuat daftar laporan."
+        emptyTitle={jobs?.length ? "Tidak ada laporan dengan status ini." : "Belum ada laporan yang Anda minta."}
+        compact
+      >
         <div className="overflow-x-auto rounded-2xl border border-slate-200" tabIndex={0} aria-label="Tabel laporan saya">
           <table className="w-full text-left text-xs">
             <thead className="border-b border-slate-200 bg-slate-100/80 font-bold uppercase text-slate-500">
@@ -66,7 +109,7 @@ export function MyReportJobs({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200/60 font-medium text-slate-700">
-              {jobs.map((job) => {
+              {visibleJobs.map((job) => {
                 const status = reportDisplayStatus(job);
                 const periodLabel = reportPeriodLabel(job);
                 const highlighted = job.jobId === highlightedJobId;
@@ -85,7 +128,7 @@ export function MyReportJobs({
                         {REPORT_STATUS_LABELS[status]}
                       </span>
                     </td>
-                    <td className="px-4 py-3">{formatRequestedAt(job.requestedAt)}</td>
+                    <td className="px-4 py-3">{formatDateTime(job.requestedAt)}</td>
                     <td className="px-4 py-3">
                       <div className="flex flex-wrap items-center gap-2">
                         {status === "completed" && job.downloadUrl && (
@@ -124,7 +167,14 @@ export function MyReportJobs({
             </tbody>
           </table>
         </div>
-      )}
+        <nav className="mt-3 flex items-center justify-between gap-3 text-xs text-slate-500" aria-label="Navigasi halaman laporan">
+          <span aria-live="polite">Halaman {page.page} dari {page.pageCount}</span>
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={() => setFilters({ jp: page.page - 1 })} disabled={page.page <= 1} className="rounded-full border border-slate-200 bg-white px-3 py-1 font-bold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40">Sebelumnya</button>
+            <button type="button" onClick={() => setFilters({ jp: page.page + 1 })} disabled={page.page >= page.pageCount} className="rounded-full border border-slate-200 bg-white px-3 py-1 font-bold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40">Berikutnya</button>
+          </div>
+        </nav>
+      </QueryState>
     </section>
   );
 }

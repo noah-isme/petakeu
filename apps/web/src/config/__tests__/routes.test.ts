@@ -14,7 +14,8 @@ describe("application route registry", () => {
       "/admin/report-builder",
       "/admin/approvals",
       "/admin/targets",
-      "/admin/region-scopes"
+      "/admin/region-scopes",
+      "/admin/region-aliases"
     ]);
   });
 
@@ -39,6 +40,16 @@ describe("application route registry", () => {
     expect(scopes && canAccessRoute("admin", scopes)).toBe(true);
   });
 
+  it("keeps the region-aliases admin page admin-only in the tools section", () => {
+    const aliases = getRouteByPath("/admin/region-aliases");
+    expect(aliases?.label).toBe("Alias Wilayah");
+    expect(aliases?.section).toBe("tools");
+    expect(aliases && canAccessRoute("viewer", aliases)).toBe(false);
+    expect(aliases && canAccessRoute("operator", aliases)).toBe(false);
+    expect(aliases && canAccessRoute(null, aliases)).toBe(false);
+    expect(aliases && canAccessRoute("admin", aliases)).toBe(true);
+  });
+
   it("keeps the targets admin page admin-only", () => {
     const targets = getRouteByPath("/admin/targets");
     expect(targets?.section).toBe("tools");
@@ -54,6 +65,19 @@ describe("application route registry", () => {
     expect(approvals && canAccessRoute("operator", approvals)).toBe(false);
     expect(approvals && canAccessRoute(null, approvals)).toBe(false);
     expect(approvals && canAccessRoute("admin", approvals)).toBe(true);
+  });
+
+  it("uses Indonesian navigation copy and titles", () => {
+    expect(getRouteByPath("/map")?.label).toBe("Peta Panas");
+    expect(getRouteByPath("/map")?.title).toBe("Peta Panas & Visualisasi Spasial");
+    expect(getRouteByPath("/reports")?.title).toBe("Ringkasan Laporan Pendapatan & Ekspor");
+    expect(getRouteByPath("/uploads")?.title).toBe("Unggah Data Excel (Validasi & Unggah Massal)");
+    expect(getRouteByPath("/admin/audit")?.label).toBe("Jejak Audit");
+    expect(getRouteByPath("/admin/audit")?.title).toBe("Jejak Audit — Kepatuhan & Tata Kelola");
+    const copy = APP_ROUTES.flatMap((route) => [route.label, route.title]).join(" ");
+    for (const english of ["Heatmap", "Revenue", "Bulk Upsert", "Audit Trail", "Governance"]) {
+      expect(copy).not.toContain(english);
+    }
   });
 
   it("never treats an anonymous identity as an admin", () => {

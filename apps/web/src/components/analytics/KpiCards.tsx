@@ -1,9 +1,10 @@
 import { Activity, ArrowDownRight, ArrowUpRight, Landmark, MapPinned, Target, TrendingUp } from "lucide-react";
 
 import { Card } from "../ui/card";
+import { Rupiah } from "../ui/Rupiah";
 import { cn } from "../../lib/utils";
 
-import { formatAmountCompact, formatNumber, formatPercent, formatPeriod } from "./analytics-utils";
+import { formatNumber, formatPercent, formatPeriod } from "./analytics-utils";
 
 import type { AnalyticsKpis } from "../../types/analytics";
 
@@ -34,7 +35,7 @@ export function KpiCards({ kpis, period, publicMode = false }: KpiCardsProps) {
   const cards = [
     {
       label: "Total setoran nasional",
-      value: formatAmountCompact(kpis.nationalTotal, publicMode),
+      value: <Rupiah value={kpis.nationalTotal} publicMode={publicMode} />,
       helper: formatPeriod(period),
       icon: Landmark,
       tone: "bg-emerald-50 text-emerald-700"
@@ -86,7 +87,7 @@ export function KpiCards({ kpis, period, publicMode = false }: KpiCardsProps) {
                     <Icon className="h-4.5 w-4.5" aria-hidden="true" />
                   </span>
                 </div>
-                <p className={cn("mt-4 min-h-9 text-2xl font-extrabold tracking-tight text-slate-900", card.label === "Outlier utama" && "text-lg leading-7")}>
+                <p className={cn("mt-4 min-h-9 text-2xl font-extrabold tabular-nums tracking-tight text-slate-900", card.label === "Outlier utama" && "text-lg leading-7")}>
                   {card.value}
                 </p>
                 <div className="mt-3 flex min-h-6 items-center gap-2 text-xs text-slate-500">

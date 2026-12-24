@@ -109,14 +109,14 @@ export const mockLeague: LeagueItem[] = regions.map((region, index) => {
     score: Math.floor(Math.random() * 100),
     tier,
     rank: index + 1,
-    badges: ["Fast Starter", "Steady Climber"]
+    badges: ["Pemula Cepat", "Pendaki Stabil"]
   };
 }).sort((a, b) => a.rank - b.rank);
 
 // Mock badges
 export const mockBadges: BadgeItem[] = [
-  { id: "1", code: "fast-starter", name: "Fast Starter", description: "Q1 capai ≥ 30%" },
-  { id: "2", code: "steady-climber", name: "Steady Climber", description: "3 bulan berturut-turut naik" },
+  { id: "1", code: "fast-starter", name: "Pemula Cepat", description: "Q1 capai ≥ 30%" },
+  { id: "2", code: "steady-climber", name: "Pendaki Stabil", description: "3 bulan berturut-turut naik" },
   { id: "3", code: "efficiency-hero", name: "Efficiency Hero", description: "Rasio belanja modal tinggi dengan realisasi tepat waktu" },
   { id: "4", code: "top-transparency", name: "Top Transparency", description: "Publikasi data rutin" }
 ];

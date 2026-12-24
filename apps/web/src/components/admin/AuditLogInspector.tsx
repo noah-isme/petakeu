@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
-  AlertCircle,
   CalendarClock,
   ChevronLeft,
   ChevronRight,
+  Download,
   Filter,
   RefreshCw,
   Search,
@@ -11,19 +11,41 @@ import {
 } from "lucide-react";
 
 import { useAuditLogs } from "../../hooks/useAuditLogs";
+import { apiClient } from "../../api/client";
+import { useToast } from "../../hooks/useToast";
+import { formatDateTime } from "../../lib/format";
+import { useUrlFilters, type UrlFilterSpec } from "../../lib/url-filters";
+import { QueryState } from "../ui/QueryState";
 
 import type { AuditLogFilters, AuditLogItem } from "../../types/audit";
 
 const PAGE_SIZE = 25;
+const EXPORT_CAP = 50000;
 
-interface AuditFilterForm {
+/** Build `petakeu-audit-log-YYYYMMDD-HHmm.xlsx` with the timestamp in Asia/Jakarta. */
+export function auditExportFilename(now: Date = new Date()): string {
+  const parts = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23"
+  }).formatToParts(now);
+  const get = (type: string) => parts.find((part) => part.type === type)?.value ?? "00";
+  return `petakeu-audit-log-${get("year")}${get("month")}${get("day")}-${get("hour")}${get("minute")}.xlsx`;
+}
+
+// A type alias (not an interface) so it satisfies the `Record<string, UrlFilterValue>` constraint of useUrlFilters.
+type AuditFilterForm = {
   event: string;
   action: string;
   resource: string;
   userId: string;
   from: string;
   to: string;
-}
+};
 
 const EMPTY_FILTERS: AuditFilterForm = {
   event: "",
@@ -32,6 +54,22 @@ const EMPTY_FILTERS: AuditFilterForm = {
   userId: "",
   from: "",
   to: ""
+};
+
+const AUDIT_FILTER_SPEC: UrlFilterSpec<AuditFilterForm & { page: number }> = {
+  event: { default: "" },
+  action: { default: "" },
+  resource: { default: "" },
+  userId: { default: "" },
+  from: { default: "" },
+  to: { default: "" },
+  page: {
+    default: 1,
+    parse: (raw) => {
+      const parsed = Number.parseInt(raw, 10);
+      return Number.isFinite(parsed) && parsed >= 1 ? parsed : null;
+    }
+  }
 };
 
 function normalizeDateTime(value: string): string | undefined {
@@ -55,16 +93,6 @@ function toApiFilters(filters: AuditFilterForm): AuditLogFilters {
   if (to) apiFilters.to = to;
 
   return apiFilters;
-}
-
-function formatTimestamp(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-
-  return new Intl.DateTimeFormat("id-ID", {
-    dateStyle: "medium",
-    timeStyle: "short"
-  }).format(date);
 }
 
 function formatDetails(value: Record<string, unknown> | null): string {
@@ -97,7 +125,7 @@ function AuditLogRow({ item }: { item: AuditLogItem }) {
   return (
     <tr className="border-t border-slate-100 align-top text-sm text-slate-700">
       <td className="whitespace-nowrap px-4 py-4 text-xs font-medium text-slate-600">
-        <time dateTime={item.timestamp}>{formatTimestamp(item.timestamp)}</time>
+        <time dateTime={item.timestamp}>{formatDateTime(item.timestamp)}</time>
       </td>
       <td className="min-w-52 px-4 py-4">
         <div className="font-semibold text-slate-900">{item.event}</div>
@@ -116,7 +144,7 @@ function AuditLogRow({ item }: { item: AuditLogItem }) {
       </td>
       <td className="min-w-52 px-4 py-4">
         <code className="break-all text-xs text-slate-600">{item.endpoint}</code>
-        {item.request_id && <div className="mt-1 break-all font-mono text-[11px] text-slate-400">req {item.request_id}</div>}
+        {item.request_id && <div className="mt-1 break-all font-mono text-[11px] text-slate-400">ID permintaan {item.request_id}</div>}
       </td>
       <td className="whitespace-nowrap px-4 py-4">
         <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-bold ${statusClass(item.status_code)}`}>
@@ -139,9 +167,24 @@ function AuditLogRow({ item }: { item: AuditLogItem }) {
 }
 
 export function AuditLogInspector() {
-  const [draftFilters, setDraftFilters] = useState<AuditFilterForm>(EMPTY_FILTERS);
-  const [appliedFilters, setAppliedFilters] = useState<AuditFilterForm>(EMPTY_FILTERS);
-  const [page, setPage] = useState(1);
+  const { addToast } = useToast();
+  const [urlFilters, setUrlFilters] = useUrlFilters(AUDIT_FILTER_SPEC);
+  const page = urlFilters.page;
+  const appliedFilters = useMemo<AuditFilterForm>(
+    () => ({
+      event: urlFilters.event,
+      action: urlFilters.action,
+      resource: urlFilters.resource,
+      userId: urlFilters.userId,
+      from: urlFilters.from,
+      to: urlFilters.to
+    }),
+    [urlFilters.event, urlFilters.action, urlFilters.resource, urlFilters.userId, urlFilters.from, urlFilters.to]
+  );
+  const [draftFilters, setDraftFilters] = useState<AuditFilterForm>(appliedFilters);
+  const setPage = (next: number | ((current: number) => number)) =>
+    setUrlFilters({ page: typeof next === "function" ? next(page) : next });
+  const [exporting, setExporting] = useState(false);
 
   const query = useAuditLogs({
     ...toApiFilters(appliedFilters),
@@ -150,6 +193,8 @@ export function AuditLogInspector() {
   });
 
   const items = query.data?.data ?? [];
+  const state: "error" | "loading" | "empty" | "ready" =
+    query.isError && !query.data ? "error" : query.isPending ? "loading" : items.length === 0 ? "empty" : "ready";
   const total = query.data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const activeFilterCount = useMemo(
@@ -158,23 +203,43 @@ export function AuditLogInspector() {
   );
 
   useEffect(() => {
-    if (page > totalPages) setPage(totalPages);
-  }, [page, totalPages]);
+    // Only clamp once data has arrived; otherwise a deep-linked page would reset to 1 while loading.
+    if (query.data && page > totalPages) setUrlFilters({ page: totalPages });
+  }, [page, totalPages, query.data, setUrlFilters]);
 
   const handleApply = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setPage(1);
-    setAppliedFilters({ ...draftFilters });
+    setUrlFilters({ ...draftFilters, page: 1 });
   };
 
   const handleReset = () => {
-    setPage(1);
     setDraftFilters(EMPTY_FILTERS);
-    setAppliedFilters(EMPTY_FILTERS);
+    setUrlFilters({ ...EMPTY_FILTERS, page: 1 });
   };
 
   const updateFilter = (key: keyof AuditFilterForm, value: string) => {
     setDraftFilters((previous) => ({ ...previous, [key]: value }));
+  };
+
+  const handleExport = async () => {
+    setExporting(true);
+    try {
+      const blob = await apiClient.exportAuditLogs(toApiFilters(appliedFilters));
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = auditExportFilename();
+      anchor.hidden = true;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(url);
+      addToast("success", "Berkas log audit siap diunduh.");
+    } catch {
+      addToast("error", "Ekspor log audit gagal.");
+    } finally {
+      setExporting(false);
+    }
   };
 
   const firstResult = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
@@ -196,6 +261,16 @@ export function AuditLogInspector() {
             Telusuri aktivitas perubahan dan akses untuk kebutuhan kepatuhan. Filter dikirim sebagai kecocokan tepat sesuai kontrak API audit.
           </p>
         </div>
+        <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => void handleExport()}
+          disabled={exporting || total === 0}
+          className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 shadow-xs transition hover:border-emerald-300 hover:text-emerald-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          <Download className="h-4 w-4" aria-hidden="true" />
+          Ekspor Excel
+        </button>
         <button
           type="button"
           onClick={() => void query.refetch()}
@@ -206,7 +281,17 @@ export function AuditLogInspector() {
           <RefreshCw className={`h-4 w-4 ${query.isFetching ? "animate-spin" : ""}`} aria-hidden="true" />
           Muat ulang
         </button>
+        </div>
       </div>
+
+      {(exporting || total > EXPORT_CAP) && (
+        <div className="space-y-1 px-5 pt-4 text-sm sm:px-7">
+          {exporting && <p role="status" className="text-slate-600">Menyiapkan berkas…</p>}
+          {total > EXPORT_CAP && (
+            <p className="text-amber-800">Hanya 50.000 log terbaru yang diekspor; persempit filter untuk hasil lengkap.</p>
+          )}
+        </div>
+      )}
 
       <form onSubmit={handleApply} className="border-b border-slate-100 bg-slate-50/70 px-5 py-5 sm:px-7" aria-label="Filter log audit">
         <div className="mb-4 flex items-center justify-between gap-3">
@@ -309,57 +394,47 @@ export function AuditLogInspector() {
         </div>
       </form>
 
-      {query.isError && (
-        <div className="mx-5 mt-5 flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 sm:mx-7" role="alert">
-          <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
-          <div className="flex-1">
-            <p className="font-bold">Log audit tidak dapat dimuat.</p>
-            <p className="mt-1 text-rose-700">{query.error instanceof Error ? query.error.message : "Periksa koneksi dan hak akses admin."}</p>
-            <button
-              type="button"
-              onClick={() => void query.refetch()}
-              className="mt-3 font-bold underline underline-offset-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
-            >
-              Coba lagi
-            </button>
-          </div>
-        </div>
+      {query.isError && query.data && (
+        <p className="mx-5 mt-5 text-sm text-amber-800 sm:mx-7" role="status">
+          Data terbaru gagal dimuat; menampilkan data sebelumnya.
+        </p>
       )}
 
-      <div className="overflow-x-auto" tabIndex={0} aria-label="Tabel log audit" aria-busy={query.isFetching}>
-        <table className="min-w-[1100px] w-full border-collapse text-left">
-          <caption className="sr-only">Daftar log audit yang dapat difilter berdasarkan peristiwa, aksi, sumber daya, pengguna, dan waktu</caption>
-          <thead className="bg-white text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
-            <tr>
-              <th className="whitespace-nowrap px-4 py-4" scope="col">Waktu</th>
-              <th className="whitespace-nowrap px-4 py-4" scope="col">Peristiwa / aksi</th>
-              <th className="whitespace-nowrap px-4 py-4" scope="col">Pengguna</th>
-              <th className="whitespace-nowrap px-4 py-4" scope="col">Sumber daya</th>
-              <th className="whitespace-nowrap px-4 py-4" scope="col">Endpoint</th>
-              <th className="whitespace-nowrap px-4 py-4" scope="col">Hasil</th>
-              <th className="whitespace-nowrap px-4 py-4" scope="col">Detail</th>
-            </tr>
-          </thead>
-          <tbody>
-            {query.isPending ? (
+      {state !== "ready" ? (
+        <QueryState
+          isLoading={state === "loading"}
+          isError={state === "error"}
+          error={query.error}
+          isEmpty={state === "empty"}
+          onRetry={() => void query.refetch()}
+          loadingLabel="Memuat log audit…"
+          errorTitle="Log audit tidak dapat dimuat."
+          emptyTitle="Tidak ada log yang cocok."
+          emptyDescription="Coba ubah filter peristiwa, pengguna, sumber daya, atau rentang waktu."
+        >
+          {null}
+        </QueryState>
+      ) : (
+        <div className="overflow-x-auto" tabIndex={0} aria-label="Tabel log audit" aria-busy={query.isFetching}>
+          <table className="min-w-[1100px] w-full border-collapse text-left">
+            <caption className="sr-only">Daftar log audit yang dapat difilter berdasarkan peristiwa, aksi, sumber daya, pengguna, dan waktu</caption>
+            <thead className="bg-white text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
               <tr>
-                <td colSpan={7} className="px-4 py-12 text-center text-sm text-slate-500" role="status">
-                  Memuat log audit…
-                </td>
+                <th className="whitespace-nowrap px-4 py-4" scope="col">Waktu</th>
+                <th className="whitespace-nowrap px-4 py-4" scope="col">Peristiwa / aksi</th>
+                <th className="whitespace-nowrap px-4 py-4" scope="col">Pengguna</th>
+                <th className="whitespace-nowrap px-4 py-4" scope="col">Sumber daya</th>
+                <th className="whitespace-nowrap px-4 py-4" scope="col">Endpoint</th>
+                <th className="whitespace-nowrap px-4 py-4" scope="col">Hasil</th>
+                <th className="whitespace-nowrap px-4 py-4" scope="col">Detail</th>
               </tr>
-            ) : items.length === 0 ? (
-              <tr>
-                <td colSpan={7} className="px-4 py-12 text-center" role="status">
-                  <p className="font-semibold text-slate-700">Tidak ada log yang cocok.</p>
-                  <p className="mt-1 text-sm text-slate-500">Coba ubah filter peristiwa, pengguna, sumber daya, atau rentang waktu.</p>
-                </td>
-              </tr>
-            ) : (
-              items.map((item) => <AuditLogRow key={item.id} item={item} />)
-            )}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {items.map((item) => <AuditLogRow key={item.id} item={item} />)}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       <div className="flex flex-col gap-3 border-t border-slate-100 px-5 py-4 text-sm sm:flex-row sm:items-center sm:justify-between sm:px-7">
         <p className="text-slate-500" aria-live="polite">

@@ -159,7 +159,7 @@ export function ReportingMatrixTable({ data, onSelect }: { data: AnalyticsReport
                   current.rows.map((row) => (
                     <tr key={row.key}>
                       <th scope="row" className="sticky left-0 bg-white px-4 py-3 text-left font-bold text-slate-800">{row.region.regionName}</th>
-                      <td className="px-3 py-2 text-center font-semibold text-slate-700">
+                      <td className="px-3 py-2 text-center font-semibold tabular-nums text-slate-700">
                         {row.reportedCount}/{data.periods.length}
                       </td>
                       {data.periods.map((period, index) => {

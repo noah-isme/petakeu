@@ -7,6 +7,7 @@ import {
   Map as MapIcon,
   MapPinned,
   ShieldCheck,
+  Tags,
   Target,
   UploadCloud,
   type LucideIcon
@@ -15,7 +16,7 @@ import {
 import type { UserRole } from "../lib/auth";
 
 /** Stable page identifiers used by the sidebar, route guards, and page titles. */
-export type AppRouteKey = "map" | "analytics" | "reports" | "upload" | "about" | "audit" | "report-builder" | "approvals" | "targets" | "region-scopes";
+export type AppRouteKey = "map" | "analytics" | "reports" | "upload" | "about" | "audit" | "report-builder" | "approvals" | "targets" | "region-scopes" | "region-aliases";
 
 export interface AppRouteDefinition {
   key: AppRouteKey;
@@ -36,8 +37,8 @@ export const APP_ROUTES: readonly AppRouteDefinition[] = [
   {
     key: "map",
     path: "/map",
-    label: "Peta Heatmap",
-    title: "Peta Heatmap & Visualisasi Spasial",
+    label: "Peta Panas",
+    title: "Peta Panas & Visualisasi Spasial",
     icon: MapIcon,
     section: "analysis",
     minimumRole: "public"
@@ -55,7 +56,7 @@ export const APP_ROUTES: readonly AppRouteDefinition[] = [
     key: "reports",
     path: "/reports",
     label: "Ringkasan Laporan",
-    title: "Ringkasan Laporan Revenue & Ekspor",
+    title: "Ringkasan Laporan Pendapatan & Ekspor",
     icon: FileText,
     section: "analysis",
     minimumRole: "viewer"
@@ -64,7 +65,7 @@ export const APP_ROUTES: readonly AppRouteDefinition[] = [
     key: "upload",
     path: "/uploads",
     label: "Unggah Data Excel",
-    title: "Unggah Data Excel (Validasi & Bulk Upsert)",
+    title: "Unggah Data Excel (Validasi & Unggah Massal)",
     icon: UploadCloud,
     section: "tools",
     minimumRole: "operator"
@@ -81,8 +82,8 @@ export const APP_ROUTES: readonly AppRouteDefinition[] = [
   {
     key: "audit",
     path: "/admin/audit",
-    label: "Audit Trail",
-    title: "Audit Trail — Kepatuhan & Governance",
+    label: "Jejak Audit",
+    title: "Jejak Audit — Kepatuhan & Tata Kelola",
     icon: ShieldCheck,
     section: "tools",
     minimumRole: "admin"
@@ -120,6 +121,15 @@ export const APP_ROUTES: readonly AppRouteDefinition[] = [
     label: "Cakupan Wilayah",
     title: "Cakupan Wilayah Operator",
     icon: MapPinned,
+    section: "tools",
+    minimumRole: "admin"
+  },
+  {
+    key: "region-aliases",
+    path: "/admin/region-aliases",
+    label: "Alias Wilayah",
+    title: "Alias Nama Wilayah untuk Impor",
+    icon: Tags,
     section: "tools",
     minimumRole: "admin"
   }

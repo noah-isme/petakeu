@@ -574,6 +574,8 @@ export function buildAnalyticsOverview(dataset: ScenarioDataset, params: MockOve
       nationalTotal: totalActual,
       momGrowth: percentageChange(totalActual, previousMonthTotal),
       reportingCoverage: percentageOf(reportedRegencies, rows.length),
+      reportingExpected: rows.length,
+      reportingSubmitted: reportedRegencies,
       outlierRegions: buildOutliers(rows)
     },
     monthlyTrend: buildMonthlyTrend(dataset, params),

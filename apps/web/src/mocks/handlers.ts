@@ -12,6 +12,7 @@ import {
   getPeriods,
   type PaymentRecord
 } from "./data/scenarios";
+import { reportTemplateHandlers } from "./report-template-handlers";
 import { buildQuantileLegend, classifyQuantile } from "./utils/math";
 import {
   buildAnalyticsOverview,
@@ -811,11 +812,28 @@ const handlePostUploads: ResponseResolver<RestRequest, RestContext> = async (req
   return res(ctx.status(202), ctx.json({ uploadId, upload_id: uploadId }));
 };
 
+/** `summary.periodRange` of a mock upload, derived from its staged rows (mirrors server `UploadSummary`). */
+function mockUploadSummary(uploadId: string) {
+  const rows = stagedRowsStore.get(uploadId) ?? [];
+  const periods = rows
+    .map((row) => row.period)
+    .filter((period): period is string => typeof period === "string" && period !== "")
+    .sort();
+  return {
+    totalRows: rows.length,
+    validRows: rows.filter((row) => !row.findings.some((finding) => finding.severity === "error")).length,
+    totalAmount: rows.reduce((sum, row) => sum + (row.grossAmount ?? 0), 0),
+    periodRange: periods.length ? { from: periods[0], to: periods[periods.length - 1] } : {}
+  };
+}
+
 const handleGetUploads: ResponseResolver<RestRequest, RestContext> = (_req, res, ctx) => {
   updateUploadStatuses();
   const enriched = uploadsStore.map((upload) => ({
     uploadId: upload.id,
     filename: upload.filename,
+    createdBy: upload.createdBy ?? null,
+    summary: mockUploadSummary(upload.id),
     status: upload.status,
     errorCount: upload.errorCount,
     createdAt: upload.createdAt,
@@ -825,6 +843,39 @@ const handleGetUploads: ResponseResolver<RestRequest, RestContext> = (_req, res,
   }));
   return res(ctx.status(200), ctx.json({ data: enriched }));
 };
+
+const handleGetAuditLogs: ResponseResolver<RestRequest, RestContext> = (_req, res, ctx) =>
+  res(
+    ctx.status(200),
+    ctx.json({
+      total: 1,
+      data: [
+        {
+          id: "audit-mock-1",
+          timestamp: "2026-08-12T01:00:00.000Z",
+          event: "upload.created",
+          request_id: "req-mock-1",
+          user_id: "dev-user",
+          action: "upload",
+          resource: "upload",
+          resource_id: "upload-1",
+          endpoint: "/api/uploads",
+          method: "POST",
+          status_code: 201,
+          ip_address: "127.0.0.1",
+          user_agent: "msw",
+          details: null
+        }
+      ]
+    })
+  );
+
+const handleExportAuditLogs: ResponseResolver<RestRequest, RestContext> = (_req, res, ctx) =>
+  res(
+    ctx.status(200),
+    ctx.set("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+    ctx.body(new Uint8Array([0x50, 0x4b, 0x05, 0x06]))
+  );
 
 const handleGetUploadById: ResponseResolver<RestRequest, RestContext> = (req, res, ctx) => {
   updateUploadStatuses();
@@ -913,9 +964,99 @@ const handleGetUploadTemplate: ResponseResolver<RestRequest, RestContext> = (_re
   );
 };
 
-const handleGetRegionAliases: ResponseResolver<RestRequest, RestContext> = (_req, res, ctx) => res(ctx.status(200), ctx.json({ data: [] }));
-const handlePostRegionAliases: ResponseResolver<RestRequest, RestContext> = async (req, res, ctx) =>
-  res(ctx.status(201), ctx.json({ data: { aliasId: crypto.randomUUID(), ...(await req.json() as Record<string, unknown>) } }));
+// ---------------------------------------------------------------------------
+// Region aliases (mirrors server: GET viewer+, POST operator+, PATCH/DELETE admin; DELETE = soft deactivate)
+// ---------------------------------------------------------------------------
+
+interface MockRegionAlias {
+  aliasId: string;
+  alias: string;
+  normalizedAlias: string;
+  regionId: string;
+  regionName: string;
+  active: boolean;
+  updatedAt: string;
+}
+
+function normalizeMockAlias(value: string): string {
+  return value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+function mockAlias(aliasId: string, alias: string, regionId: string, active: boolean, updatedAt: string): MockRegionAlias {
+  return { aliasId, alias, normalizedAlias: normalizeMockAlias(alias), regionId, regionName: mockRegionRef(regionId).name, active, updatedAt };
+}
+
+/** In-memory `region_aliases`, seeded for the admin alias page. */
+const aliasesStore: MockRegionAlias[] = [
+  mockAlias("alias-sby", "Surabaya", "city-surabaya", true, "2026-09-01T03:00:00.000Z"),
+  mockAlias("alias-bdg", "Kodya Bandung", "city-bandung", true, "2026-09-02T04:30:00.000Z"),
+  mockAlias("alias-mks", "Ujung Pandang", "city-makassar", false, "2026-08-15T08:15:00.000Z")
+];
+
+function aliasConflict(normalizedAlias: string, regionId: string, exceptId?: string): boolean {
+  const parentId = allRegions.find((region) => region.id === regionId)?.parentId ?? null;
+  return aliasesStore.some(
+    (item) =>
+      item.aliasId !== exceptId &&
+      item.normalizedAlias === normalizedAlias &&
+      (allRegions.find((region) => region.id === item.regionId)?.parentId ?? null) === parentId
+  );
+}
+
+const handleGetRegionAliases: ResponseResolver<RestRequest, RestContext> = (req, res, ctx) => {
+  const query = normalizeMockAlias(req.url.searchParams.get("query") ?? "");
+  const activeParam = req.url.searchParams.get("active");
+  const regionId = req.url.searchParams.get("regionId");
+  const data = aliasesStore
+    .filter((item) => !query || item.normalizedAlias.includes(query))
+    .filter((item) => activeParam === null || item.active === (activeParam !== "false"))
+    .filter((item) => !regionId || item.regionId === regionId)
+    .sort((a, b) => a.normalizedAlias.localeCompare(b.normalizedAlias));
+  return res(ctx.status(200), ctx.json({ data }));
+};
+
+const handlePostRegionAliases: ResponseResolver<RestRequest, RestContext> = async (req, res, ctx) => {
+  const body = (await req.json()) as { alias?: unknown; regionId?: unknown };
+  if (typeof body.alias !== "string" || typeof body.regionId !== "string") {
+    return res(ctx.status(400), ctx.json({ error: "alias dan regionId wajib diisi" }));
+  }
+  const alias = body.alias.trim();
+  if (!alias || alias.length > 200) return res(ctx.status(400), ctx.json({ error: "Alias harus berisi 1-200 karakter" }));
+  const created = mockAlias(crypto.randomUUID(), alias, body.regionId, true, new Date().toISOString());
+  if (aliasConflict(created.normalizedAlias, created.regionId)) {
+    return res(ctx.status(409), ctx.json({ error: "Alias sudah ada dalam cakupan ini" }));
+  }
+  aliasesStore.push(created);
+  return res(ctx.status(201), ctx.json({ data: created }));
+};
+
+const handlePatchRegionAlias: ResponseResolver<RestRequest, RestContext> = async (req, res, ctx) => {
+  const forbidden = forbiddenUnlessAdmin(req, res, ctx);
+  if (forbidden) return forbidden;
+  const item = aliasesStore.find((candidate) => candidate.aliasId === String(req.params.aliasId));
+  if (!item) return res(ctx.status(404), ctx.json({ error: "Alias wilayah tidak ditemukan" }));
+  const body = (await req.json()) as { alias?: unknown; regionId?: unknown; active?: unknown };
+  const alias = typeof body.alias === "string" ? body.alias.trim() : item.alias;
+  if (!alias || alias.length > 200) return res(ctx.status(400), ctx.json({ error: "Alias harus berisi 1-200 karakter" }));
+  const normalizedAlias = normalizeMockAlias(alias);
+  if (!normalizedAlias) return res(ctx.status(400), ctx.json({ error: "Alias harus berisi huruf atau angka" }));
+  const regionId = typeof body.regionId === "string" ? body.regionId : item.regionId;
+  if (aliasConflict(normalizedAlias, regionId, item.aliasId)) {
+    return res(ctx.status(409), ctx.json({ error: "Alias sudah ada dalam cakupan ini" }));
+  }
+  Object.assign(item, mockAlias(item.aliasId, alias, regionId, body.active === undefined ? item.active : Boolean(body.active), new Date().toISOString()));
+  return res(ctx.status(200), ctx.json({ data: item }));
+};
+
+const handleDeleteRegionAlias: ResponseResolver<RestRequest, RestContext> = (req, res, ctx) => {
+  const forbidden = forbiddenUnlessAdmin(req, res, ctx);
+  if (forbidden) return forbidden;
+  const item = aliasesStore.find((candidate) => candidate.aliasId === String(req.params.aliasId));
+  if (!item) return res(ctx.status(404), ctx.json({ error: "Alias wilayah tidak ditemukan" }));
+  item.active = false;
+  item.updatedAt = new Date().toISOString();
+  return res(ctx.status(200), ctx.json({ data: item }));
+};
 
 const handleGetReportingMatrix: ResponseResolver<RestRequest, RestContext> = (req, res, ctx) => {
   const { regionId, period } = req.params as { regionId: string; period: string };
@@ -1382,6 +1523,29 @@ const handleGetHealthz: ResponseResolver<RestRequest, RestContext> = (_req, res,
   );
 };
 
+// Mirrors the authenticated GET /api/meta/health (viewer+): `{ data }` envelope, `details` stripped.
+const handleGetMetaHealth: ResponseResolver<RestRequest, RestContext> = (req, res, ctx) => {
+  if (!hasMockRole(mockActor(req), "viewer")) {
+    return res(ctx.status(403), ctx.json({ error: "Peran Anda tidak memiliki izin untuk tindakan ini" }));
+  }
+  return res(
+    ctx.status(200),
+    ctx.json({
+      data: {
+        status: "healthy",
+        timestamp: new Date().toISOString(),
+        uptime: 100,
+        checks: {
+          database: { status: "healthy", latencyMs: 4 },
+          redis: { status: "healthy", latencyMs: 2 },
+          storage: { status: "healthy", latencyMs: 3 },
+          queue: { status: "healthy", latencyMs: 3 }
+        }
+      }
+    })
+  );
+};
+
 const forbidden = (res: LegacyResponse, ctx: RestContext) => res(ctx.status(403), ctx.json({ error: "Peran Anda tidak memiliki izin untuk tindakan ini" }));
 
 function findWorkflow(identifier: string) {
@@ -1537,16 +1701,15 @@ const approvalHandlers = ["/api", "/api/v1"].flatMap((prefix) => [
   rest.post(`${prefix}/approvals/periods/:period/lock`, handleLockPeriod),
   rest.post(`${prefix}/approvals/periods/:period/unlock`, handleUnlockPeriod),
   rest.post(`${prefix}/approvals/uploads/:uploadId/submit`, handleSubmitApproval),
-  rest.post(`${prefix}/approvals/:uploadId/submit`, handleSubmitApproval),
-  rest.post(`${prefix}/approvals/:workflowId/review`, handleReviewApproval),
-  rest.post(`${prefix}/approvals/:workflowId/approve`, handleApproveApproval),
-  rest.post(`${prefix}/approvals/:workflowId/publish`, handlePublishApproval),
-  rest.get(`${prefix}/approvals/uploads/:workflowId`, handleGetApproval),
-  rest.get(`${prefix}/approvals/:workflowId`, handleGetApproval)
+  rest.post(`${prefix}/approvals/uploads/:workflowId/review`, handleReviewApproval),
+  rest.post(`${prefix}/approvals/uploads/:workflowId/approve`, handleApproveApproval),
+  rest.post(`${prefix}/approvals/uploads/:workflowId/publish`, handlePublishApproval),
+  rest.get(`${prefix}/approvals/uploads/:workflowId`, handleGetApproval)
 ]);
 
 export const handlers = [
   ...approvalHandlers,
+  ...reportTemplateHandlers,
   // Regions
   rest.get("/api/regions", handleGetRegions),
   rest.get("/api/v1/regions", handleGetRegions),
@@ -1556,6 +1719,8 @@ export const handlers = [
   rest.get("/api/v1/geo/periods", handleGetPeriods),
   rest.get("/api/meta/freshness", handleGetFreshness),
   rest.get("/api/v1/meta/freshness", handleGetFreshness),
+  rest.get("/api/meta/health", handleGetMetaHealth),
+  rest.get("/api/v1/meta/health", handleGetMetaHealth),
 
   // Choropleth
   rest.get("/api/geo/choropleth", handleGetChoropleth),
@@ -1564,6 +1729,10 @@ export const handlers = [
   // Region Summary
   rest.get("/api/regions/:id/summary", handleGetRegionSummary),
   rest.get("/api/v1/regions/:id/summary", handleGetRegionSummary),
+
+  // Audit logs
+  ...["/api", "/api/v1"].map((prefix) => rest.get(`${prefix}/audit-logs/export`, handleExportAuditLogs)),
+  ...["/api", "/api/v1"].map((prefix) => rest.get(`${prefix}/audit-logs`, handleGetAuditLogs)),
 
   // Uploads
   rest.post("/api/uploads", handlePostUploads),
@@ -1588,6 +1757,8 @@ export const handlers = [
   rest.get("/api/v1/region-aliases", handleGetRegionAliases),
   rest.post("/api/region-aliases", handlePostRegionAliases),
   rest.post("/api/v1/region-aliases", handlePostRegionAliases),
+  ...["/api", "/api/v1"].map((prefix) => rest.patch(`${prefix}/region-aliases/:aliasId`, handlePatchRegionAlias)),
+  ...["/api", "/api/v1"].map((prefix) => rest.delete(`${prefix}/region-aliases/:aliasId`, handleDeleteRegionAlias)),
   rest.get("/api/analytics/overview", handleGetAnalyticsOverview),
   rest.get("/api/v1/analytics/overview", handleGetAnalyticsOverview),
   rest.get("/api/analytics/rankings", handleGetAnalyticsRankings),

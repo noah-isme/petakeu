@@ -2,6 +2,8 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Bookmark, Trash2 } from "lucide-react";
 
+import { ConfirmDialog } from "../ui/ConfirmDialog";
+import { QueryState, queryStateProps } from "../ui/QueryState";
 import { hasMinimumRouteRole } from "../../config/routes";
 import { useAdminAccess } from "../../lib/auth";
 import { useCreateSavedView, useDeleteSavedView, useSavedViews } from "../../hooks/useSavedViews";
@@ -12,7 +14,7 @@ import {
   savedViewHref
 } from "../../lib/saved-views";
 
-import type { SavedViewPage } from "../../types/saved-view";
+import type { SavedView, SavedViewPage } from "../../types/saved-view";
 
 function errorMessage(error: unknown, fallback: string): string {
   if (error && typeof error === "object" && "status" in error && (error as { status?: unknown }).status === 409) {
@@ -34,6 +36,7 @@ export function SavedViewsMenu({ page, isPublic }: { page: SavedViewPage; isPubl
   const [open, setOpen] = useState(false);
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState("");
+  const [confirmTarget, setConfirmTarget] = useState<SavedView | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const panelId = useId();
   const nameId = useId();
@@ -44,9 +47,11 @@ export function SavedViewsMenu({ page, isPublic }: { page: SavedViewPage; isPubl
   useEffect(() => {
     if (!open) return;
     const onPointerDown = (event: PointerEvent) => {
+      if (confirmTarget) return;
       if (containerRef.current && !containerRef.current.contains(event.target as Node)) setOpen(false);
     };
     const onKeyDown = (event: KeyboardEvent) => {
+      if (confirmTarget) return;
       if (event.key === "Escape") setOpen(false);
     };
     document.addEventListener("pointerdown", onPointerDown);
@@ -55,7 +60,7 @@ export function SavedViewsMenu({ page, isPublic }: { page: SavedViewPage; isPubl
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [open]);
+  }, [open, confirmTarget]);
 
   if (!allowed) return null;
 
@@ -140,10 +145,16 @@ export function SavedViewsMenu({ page, isPublic }: { page: SavedViewPage; isPubl
           )}
 
           <div className="mt-3 border-t border-slate-100 pt-3">
-            {views.isLoading && <p className="text-xs text-slate-500">Memuat tampilan…</p>}
-            {views.isError && <p className="text-xs text-rose-700" role="alert">Daftar tampilan gagal dimuat.</p>}
+            <QueryState
+              {...queryStateProps(views, list.length === 0)}
+              compact
+              loadingLabel="Memuat tampilan…"
+              errorTitle="Daftar tampilan gagal dimuat."
+              emptyTitle="Belum ada tampilan tersimpan."
+            >
+              {null}
+            </QueryState>
             {deleteView.isError && <p className="text-xs text-rose-700" role="alert">{errorMessage(deleteView.error, "Tampilan gagal dihapus.")}</p>}
-            {views.isSuccess && list.length === 0 && <p className="text-xs text-slate-500">Belum ada tampilan tersimpan.</p>}
             {list.length > 0 && (
               <ul className="max-h-64 space-y-1 overflow-y-auto" aria-label="Daftar tampilan tersimpan">
                 {list.map((view) => (
@@ -163,9 +174,7 @@ export function SavedViewsMenu({ page, isPublic }: { page: SavedViewPage; isPubl
                       type="button"
                       aria-label={`Hapus tampilan ${view.name}`}
                       disabled={deleteView.isPending}
-                      onClick={() => {
-                        if (window.confirm(`Hapus tampilan "${view.name}"?`)) deleteView.mutate(view.id);
-                      }}
+                      onClick={() => setConfirmTarget(view)}
                       className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-700"
                     >
                       <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -177,6 +186,16 @@ export function SavedViewsMenu({ page, isPublic }: { page: SavedViewPage; isPubl
           </div>
         </div>
       )}
+      <ConfirmDialog
+        open={confirmTarget !== null}
+        title={`Hapus tampilan "${confirmTarget?.name ?? ""}"?`}
+        description="Tampilan tersimpan akan dihapus permanen."
+        onCancel={() => setConfirmTarget(null)}
+        onConfirm={() => {
+          if (confirmTarget) deleteView.mutate(confirmTarget.id);
+          setConfirmTarget(null);
+        }}
+      />
     </div>
   );
 }

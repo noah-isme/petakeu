@@ -12,13 +12,13 @@ import type { ThemeMode } from "../../hooks/useTheme";
 import type { UserRole } from "../../lib/auth";
 
 interface TopbarProps {
-  title: string;
+  /** Page title supplied by the shell; not rendered here (pages render their own headings). */
+  title?: string;
   /** Selected month (YYYY-MM); undefined until the period list has loaded. */
   period?: string;
   periods: string[];
   role?: UserRole | null;
   onPeriodChange: (value: string) => void;
-  onOpenSettings: () => void;
   onToggleSidebar: () => void;
   isMobileSidebarOpen: boolean;
   onOpenCommandPalette?: () => void;
@@ -27,11 +27,9 @@ interface TopbarProps {
 }
 
 export function Topbar({
-  title,
   period,
   periods,
   onPeriodChange,
-  onOpenSettings,
   onToggleSidebar,
   isMobileSidebarOpen,
   onOpenCommandPalette,
@@ -45,21 +43,32 @@ export function Topbar({
   const themeLabel = theme === "dark" ? "Tema Gelap" : theme === "light" ? "Tema Terang" : "Tema Sistem";
 
   return (
-    <header className="sticky top-0 z-30 flex h-20 w-full items-center justify-between border-b border-slate-100 bg-white/90 px-6 backdrop-blur-md transition-colors dark:border-slate-800 dark:bg-slate-900/90">
+    <header className="sticky top-0 z-30 flex h-20 w-full items-center justify-between border-b border-slate-100 bg-white/90 px-3 backdrop-blur-md sm:px-6 transition-colors dark:border-slate-800 dark:bg-slate-900/90">
       {/* Left: Mobile Toggle & Regional Search Bar */}
-      <div className="flex items-center gap-4 flex-1 max-w-md">
+      <div className="flex items-center gap-2 flex-1 max-w-md sm:gap-4">
         <button
           type="button"
-          className="inline-flex h-10 w-10 items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 text-slate-600 shadow-xs transition hover:bg-slate-100 hover:text-slate-900 lg:hidden dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 text-slate-600 shadow-xs transition hover:bg-slate-100 hover:text-slate-900 lg:hidden dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
           onClick={onToggleSidebar}
           aria-label={isMobileSidebarOpen ? "Tutup navigasi" : "Buka navigasi"}
         >
           <Menu className="h-5 w-5" />
         </button>
 
+        {/* Mobile: icon-only search — triggers Command Palette */}
+        <button
+          type="button"
+          onClick={onOpenCommandPalette}
+          aria-label="Cari wilayah atau halaman"
+          title="Cari wilayah atau halaman"
+          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 text-slate-600 shadow-xs transition hover:bg-slate-100 hover:text-slate-900 sm:hidden dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+        >
+          <Search className="h-5 w-5" aria-hidden="true" />
+        </button>
+
         {/* Regional Search Bar — triggers Command Palette */}
         <div className="relative flex-1 hidden sm:flex items-center">
-          <Search className="absolute left-4 h-4 w-4 text-slate-400" />
+          <Search className="absolute left-4 h-4 w-4 text-slate-400 dark:text-slate-500" aria-hidden="true" />
           <button
             type="button"
             onClick={onOpenCommandPalette}
@@ -67,14 +76,17 @@ export function Topbar({
           >
             Cari Wilayah / Provinsi / Kab / Kota...
           </button>
-          <kbd className="absolute right-3 inline-flex items-center gap-0.5 rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-bold text-slate-400 shadow-xs dark:border-slate-600 dark:bg-slate-700 dark:text-slate-400">
+          <kbd
+            title="Ctrl+K / ⌘K"
+            className="absolute right-3 inline-flex items-center gap-0.5 rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-bold text-slate-400 shadow-xs dark:border-slate-600 dark:bg-slate-700 dark:text-slate-400"
+          >
             ⌘K
           </kbd>
         </div>
       </div>
 
       {/* Right: Period Select, Theme Toggle & User Profile */}
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2 sm:gap-3">
         {/* Period Selector */}
         <PeriodSelect value={period} onValueChange={onPeriodChange} options={periods} />
         {periodLocked && (
@@ -89,25 +101,25 @@ export function Topbar({
         )}
 
         {/* Data freshness ("Data per …") */}
-        <DataFreshness />
+        <DataFreshness period={period} role={role} />
 
         {/* Theme Toggle */}
         {onToggleTheme && (
           <button
             type="button"
             onClick={onToggleTheme}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 shadow-xs transition hover:bg-slate-50 hover:text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-slate-100"
+            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 shadow-xs transition hover:bg-slate-50 hover:text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-slate-100"
             aria-label={themeLabel}
             title={themeLabel}
           >
-            <ThemeIcon className="h-4 w-4" />
+            <ThemeIcon className="h-4 w-4" aria-hidden="true" />
           </button>
         )}
 
         {/* User Profile Chip */}
         <div className="flex items-center gap-3 pl-2 border-l border-slate-100 dark:border-slate-800">
-          <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-full bg-emerald-700 border-2 border-white shadow-xs flex items-center justify-center text-white dark:border-slate-700">
-            <ShieldCheck className="h-5 w-5 text-emerald-200" />
+          <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-full bg-emerald-700 border-2 border-white shadow-xs flex items-center justify-center text-white dark:border-slate-700 dark:bg-emerald-800">
+            <ShieldCheck className="h-5 w-5 text-emerald-200" aria-hidden="true" />
           </div>
           <div className="hidden md:flex flex-col text-left">
             <span className="text-xs font-bold text-slate-900 leading-tight dark:text-slate-100">Peran: {roleLabel(role)}</span>
@@ -121,7 +133,7 @@ export function Topbar({
 
 const ROLE_LABELS: Record<UserRole, string> = {
   public: "Publik",
-  viewer: "Viewer",
+  viewer: "Pengamat",
   operator: "Operator",
   admin: "Admin"
 };
@@ -146,7 +158,7 @@ function PeriodSelect({ value, options, onValueChange }: PeriodSelectProps) {
         <Calendar className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
         <Select.Value placeholder="Belum ada data" />
         <Select.Icon>
-          <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
+          <ChevronDown className="h-3.5 w-3.5 text-slate-400 dark:text-slate-500" />
         </Select.Icon>
       </Select.Trigger>
       <Select.Portal>

@@ -1,7 +1,9 @@
 import { ArrowDown, ArrowUp, MapPin } from "lucide-react";
 
+import { Rupiah } from "../ui/Rupiah";
+
 import { AnalyticsSection } from "./AnalyticsSection";
-import { formatAmount, formatPercent, percentWidth } from "./analytics-utils";
+import { formatPercent, percentWidth } from "./analytics-utils";
 
 import type { AnalyticsRegionMetric } from "../../types/analytics";
 
@@ -48,10 +50,10 @@ function RegionList({
                       {region.provinceName && <span className="text-[11px] text-slate-400">{region.provinceName}</span>}
                     </div>
                     <div className="mt-2 flex items-center justify-between gap-3 text-xs">
-                      <span className="font-semibold text-slate-500">
-                        {publicMode ? "Capaian" : formatAmount(region.actual, false)}
+                      <span className="font-semibold tabular-nums text-slate-500">
+                        {publicMode ? "Capaian" : <Rupiah value={region.actual} />}
                       </span>
-                      <span className={achievement !== null && achievement >= 100 ? "font-bold text-emerald-700" : "font-bold text-slate-700"}>
+                      <span className={achievement !== null && achievement >= 100 ? "font-bold tabular-nums text-emerald-700" : "font-bold tabular-nums text-slate-700"}>
                         {formatPercent(achievement)}
                       </span>
                     </div>

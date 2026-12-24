@@ -12,16 +12,15 @@ import { apiClient } from "../api/client";
 import { appConfig } from "../config/app";
 import { analyticsParamDefaults, mergeAnalyticsParams, parseAnalyticsParams, type AnalyticsParamValues } from "../lib/analytics-params";
 import { Card, CardContent } from "../components/ui/card";
+import { QueryState, queryStateProps } from "../components/ui/QueryState";
+import { Rupiah } from "../components/ui/Rupiah";
+import { useFocusTrap } from "../hooks/useFocusTrap";
 import { Button } from "../components/ui/button";
-import {
-  AnalyticsEmptyState,
-  AnalyticsErrorState,
-  AnalyticsLoadingState
-} from "../components/analytics/AnalyticsState";
 import { AnalyticsSection } from "../components/analytics/AnalyticsSection";
 import { KpiCards } from "../components/analytics/KpiCards";
 import { MonthlyTrendChart } from "../components/analytics/MonthlyTrendChart";
 import { RegionComparison } from "../components/analytics/RegionComparison";
+import { YtdTargetGauge } from "../components/analytics/YtdTargetGauge";
 import { TargetVarianceChart } from "../components/analytics/TargetVarianceChart";
 import { ReportingMatrixTable, type SelectedReportingCell } from "../components/analytics/ReportingMatrixTable";
 import { ReportingNotePanel } from "../components/analytics/ReportingNotePanel";
@@ -29,7 +28,7 @@ import { SavedViewsMenu } from "../components/dashboard/SavedViewsMenu";
 import { SortableHeader } from "../components/ui/SortableHeader";
 import { sortRows, useSortState } from "../lib/table";
 import { REPORTING_STATUS_LABELS } from "../lib/labels";
-import { hasAnalyticsData, formatAmount, formatAmountFull, formatPeriod, formatPercent, formatUpdatedAt, normalizeAnalyticsPeriod } from "../components/analytics/analytics-utils";
+import { hasAnalyticsData, formatAmount, formatPeriod, formatPercent, formatUpdatedAt, normalizeAnalyticsPeriod } from "../components/analytics/analytics-utils";
 
 import type {
   AnalyticsAmountBasis,
@@ -62,16 +61,14 @@ function ProvinceComparison({ data, publicMode }: { data: AnalyticsProvinceMetri
       description="Bandingkan capaian, target, dan cakupan kabupaten/kota antarprovinsi pada periode terpilih."
       eyebrow="Lintas provinsi"
     >
-      {data.length === 0 ? (
-        <p className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 p-6 text-sm text-slate-500">Data provinsi belum tersedia.</p>
-      ) : (
+      <QueryState isLoading={false} isError={false} isEmpty={data.length === 0} emptyTitle="Data provinsi belum tersedia.">
         <div className="overflow-x-auto rounded-2xl border border-slate-200" tabIndex={0} aria-label="Tabel perbandingan analitik">
           <table className="w-full min-w-[680px] text-left text-xs">
             <thead className="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500">
               <tr>
                 <SortableHeader label="Provinsi" sortKey="name" sort={sort} onSort={toggleSort} className={headerClass} />
                 {!publicMode && <SortableHeader label="Aktual" sortKey="actual" sort={sort} onSort={toggleSort} firstDir="desc" className={headerClass} />}
-                {publicMode && <th scope="col" className={headerClass}>Aktual</th>}
+                {publicMode && <th scope="col" className={`${headerClass} text-right`}>Aktual</th>}
                 <SortableHeader label="Pencapaian" sortKey="achievement" sort={sort} onSort={toggleSort} firstDir="desc" className={headerClass} />
                 <SortableHeader label="YoY" sortKey="yoy" sort={sort} onSort={toggleSort} firstDir="desc" className={headerClass} />
                 <SortableHeader label="Kepatuhan" sortKey="coverage" sort={sort} onSort={toggleSort} firstDir="desc" className={headerClass} />
@@ -81,16 +78,16 @@ function ProvinceComparison({ data, publicMode }: { data: AnalyticsProvinceMetri
               {rows.map((province) => (
                 <tr key={province.provinceId ?? province.provinceName} className="text-slate-700">
                   <td className="px-4 py-3 font-bold text-slate-900">{province.provinceName}</td>
-                  <td className="px-4 py-3 font-semibold">{formatAmountFull(province.actual, publicMode)}</td>
-                  <td className="px-4 py-3 font-semibold">{formatPercent(province.achievementPercentage)}</td>
-                  <td className="px-4 py-3 font-semibold">{formatPercent(province.yoyPercentage, true)}</td>
-                  <td className="px-4 py-3 font-semibold">{formatPercent(province.reportingCoverage)}</td>
+                  <td className="px-4 py-3 text-right font-semibold tabular-nums"><Rupiah value={province.actual} compact={false} publicMode={publicMode} /></td>
+                  <td className="px-4 py-3 text-right font-semibold tabular-nums">{formatPercent(province.achievementPercentage)}</td>
+                  <td className="px-4 py-3 text-right font-semibold tabular-nums">{formatPercent(province.yoyPercentage, true)}</td>
+                  <td className="px-4 py-3 text-right font-semibold tabular-nums">{formatPercent(province.reportingCoverage)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-      )}
+      </QueryState>
     </AnalyticsSection>
   );
 }
@@ -102,9 +99,7 @@ function YearOverYear({ data, publicMode }: { data: AnalyticsOverview["yoyCompar
       description="Periode berjalan dibandingkan dengan bulan yang sama pada tahun sebelumnya."
       eyebrow="Historis"
     >
-      {data.length === 0 ? (
-        <p className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 p-6 text-sm text-slate-500">Perbandingan historis belum tersedia.</p>
-      ) : (
+      <QueryState isLoading={false} isError={false} isEmpty={data.length === 0} emptyTitle="Perbandingan historis belum tersedia.">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {data.map((point) => (
             <Card key={`${point.period}-${point.currentActual ?? "na"}`} className="border-slate-200 bg-slate-50/60 shadow-none">
@@ -118,7 +113,7 @@ function YearOverYear({ data, publicMode }: { data: AnalyticsOverview["yoyCompar
             </Card>
           ))}
         </div>
-      )}
+      </QueryState>
     </AnalyticsSection>
   );
 }
@@ -132,23 +127,35 @@ function ReportingDetailDrawer({ selection, publicMode, onClose }: { selection: 
     enabled: Boolean(selection?.regionId),
     staleTime: 5 * 60 * 1000
   });
+  const asideRef = useRef<HTMLElement>(null);
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
+  useFocusTrap(asideRef, { active: Boolean(selection), initialFocusRef: closeBtnRef, onEscape: onClose });
   if (!selection) return null;
   const detail = selection.cell.detail ?? detailQuery.data;
   const note = detailQuery.data?.note ?? null;
   const canEditNote = !publicMode && hasMinimumRouteRole(role, "operator");
-  const amount = (value: number | null | undefined) => publicMode ? "Data terbatas" : formatAmount(value ?? null);
   return (
-    <aside className="fixed inset-y-0 right-0 z-[60] w-full max-w-md overflow-y-auto border-l border-slate-200 bg-white p-6 shadow-2xl" aria-label="Detail pelaporan" role="dialog">
+    <aside ref={asideRef} className="fixed inset-y-0 right-0 z-[60] w-full max-w-md overflow-y-auto border-l border-slate-200 bg-white p-6 shadow-2xl" aria-labelledby="reporting-detail-title" aria-modal="true" role="dialog">
       <div className="flex items-start justify-between gap-4">
-        <div><p className="text-[10px] font-extrabold uppercase tracking-widest text-emerald-700">Detail pelaporan</p><h2 className="mt-1 text-lg font-extrabold text-slate-900">{selection.regionName}</h2><p className="mt-1 text-xs text-slate-500">{formatPeriod(selection.period)} · {REPORTING_STATUS_LABELS[selection.cell.status] ?? "—"}</p></div>
-        <Button type="button" variant="outline" size="icon" aria-label="Tutup detail pelaporan" onClick={onClose}><X className="h-4 w-4" aria-hidden="true" /></Button>
+        <div><p id="reporting-detail-title" className="text-[10px] font-extrabold uppercase tracking-widest text-emerald-700">Detail pelaporan</p><h2 className="mt-1 text-lg font-extrabold text-slate-900">{selection.regionName}</h2><p className="mt-1 text-xs text-slate-500">{formatPeriod(selection.period)} · {REPORTING_STATUS_LABELS[selection.cell.status] ?? "—"}</p></div>
+        <Button ref={closeBtnRef} type="button" variant="outline" size="icon" aria-label="Tutup detail pelaporan" onClick={onClose}><X className="h-4 w-4" aria-hidden="true" /></Button>
       </div>
-      {detailQuery.isLoading && !detail && <p className="mt-8 text-sm text-slate-500">Memuat rincian…</p>}
-      {detailQuery.isError && !detail && <p className="mt-8 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">Rincian transaksi belum tersedia.</p>}
+      {!detail && (
+        <div className="mt-8">
+          <QueryState
+            {...queryStateProps(detailQuery, false)}
+            compact
+            loadingLabel="Memuat rincian…"
+            errorTitle="Rincian transaksi belum tersedia."
+          >
+            {null}
+          </QueryState>
+        </div>
+      )}
       {detail && (
         <div className="mt-6 space-y-4">
           <dl className="grid grid-cols-2 gap-3">
-            {[["Bruto", detail.grossAmount], ["Bagian provinsi", detail.shareAmount], ["Netto", detail.netAmount], ["Target", detail.targetAmount]].map(([label, value]) => <div key={String(label)} className="rounded-xl border border-slate-200 bg-slate-50 p-3"><dt className="text-[10px] font-bold uppercase tracking-wider text-slate-500">{label}</dt><dd className="mt-1 text-sm font-extrabold text-slate-900">{amount(value as number | null)}</dd></div>)}
+            {[["Bruto", detail.grossAmount], ["Bagian provinsi", detail.shareAmount], ["Netto", detail.netAmount], ["Target", detail.targetAmount]].map(([label, value]) => <div key={String(label)} className="rounded-xl border border-slate-200 bg-slate-50 p-3"><dt className="text-[10px] font-bold uppercase tracking-wider text-slate-500">{label}</dt><dd className="mt-1 text-sm font-extrabold tabular-nums text-slate-900"><Rupiah value={value as number | null} publicMode={publicMode} /></dd></div>)}
           </dl>
           <div className="rounded-xl border border-slate-200 p-4 text-xs text-slate-600"><p><strong>File:</strong> {detail.importFilename ?? "—"}</p><p className="mt-1"><strong>Operator:</strong> {detail.importedBy ?? "—"}</p><p className="mt-1"><strong>Waktu:</strong> {detail.importedAt ? formatUpdatedAt(detail.importedAt) : "—"}</p></div>
           {detail.validationFindings.length > 0 && <div><h3 className="text-xs font-extrabold text-slate-900">Temuan validasi</h3><ul className="mt-2 space-y-2">{detail.validationFindings.map((finding, index) => <li key={finding.findingId ?? index} className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">{finding.message}</li>)}</ul></div>}
@@ -244,14 +251,28 @@ export function AnalyticsPage({ period }: AnalyticsPageProps) {
   const publicMode = appConfig.publicMode || query.data?.public === true;
   const filters = <AnalyticsFilters from={from} to={to} provinceIds={provinceIds} ranking={ranking} amountBasis={amountBasis} provinces={provincesQuery.data ?? []} onFromChange={setFrom} onToChange={setTo} onProvinceChange={setProvinceIds} onRankingChange={setRanking} onAmountBasisChange={setAmountBasis} />;
 
-  if (query.isLoading && !query.data) return <AnalyticsLoadingState />;
-  if (query.isError && !query.data) {
-    return <AnalyticsErrorState message={query.error instanceof Error ? query.error.message : "Layanan analitik tidak merespons."} onRetry={() => void query.refetch()} />;
-  }
-
   const data = query.data;
-  if (!data || !hasAnalyticsData(data)) {
-    return <div className="mx-auto max-w-[1500px] space-y-5 overflow-y-auto px-4 pb-10 pt-5 sm:px-6 lg:px-8">{filters}<AnalyticsEmptyState publicMode={publicMode} /></div>;
+  const isEmpty = !data || !hasAnalyticsData(data);
+  const state = queryStateProps(query, isEmpty);
+  if (state.isLoading || state.isError || state.isEmpty || !data) {
+    return (
+      <div className="mx-auto max-w-[1500px] space-y-5 overflow-y-auto px-4 pb-10 pt-5 sm:px-6 lg:px-8">
+        {filters}
+        <QueryState
+          {...state}
+          loadingLabel="Memuat analitik…"
+          errorTitle="Data analitik belum dapat dimuat"
+          emptyTitle={publicMode ? "Ringkasan publik belum tersedia" : "Belum ada data analitik"}
+          emptyDescription={
+            publicMode
+              ? "Periode ini belum memiliki data agregat yang dapat ditampilkan untuk akses publik."
+              : "Belum ada hasil laporan untuk periode yang dipilih. Dasbor tidak menggunakan nilai pengganti."
+          }
+        >
+          {null}
+        </QueryState>
+      </div>
+    );
   }
 
   return (
@@ -278,6 +299,8 @@ export function AnalyticsPage({ period }: AnalyticsPageProps) {
       {filters}
 
       {query.isError && <p className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800" role="status">Data yang tampil adalah hasil terakhir; pembaruan terbaru gagal dimuat.</p>}
+
+      {(data.period ?? analyticsPeriod ?? to) && <YtdTargetGauge period={(data.period ?? analyticsPeriod ?? to) as string} publicMode={publicMode} />}
 
       <div className="grid gap-5 xl:grid-cols-[1.35fr_1fr]">
         <MonthlyTrendChart data={data.monthlyTrend} publicMode={publicMode} />

@@ -5,12 +5,12 @@ import { AlertTriangle, X } from "lucide-react";
 import { hasMinimumRouteRole } from "../../config/routes";
 import { useRecentAlerts } from "../../hooks/useRecentAlerts";
 import { useAdminAccess } from "../../lib/auth";
+import { formatDate } from "../../lib/format";
 
 import type { RecentAlert } from "../../types/fiscal";
 
 export const ALERTS_SEEN_AT_KEY = "petakeu.alerts.seen_at";
 
-const dateFormatter = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium" });
 
 function readSeenAt(): string | null {
   try {
@@ -44,11 +44,6 @@ export function selectUnseenRedAlerts(alerts: readonly RecentAlert[] | undefined
     if (!existing || timeOf(alert.createdAt) > timeOf(existing.createdAt)) byRegion.set(alert.regionId, alert);
   }
   return [...byRegion.values()].sort((left, right) => timeOf(right.createdAt) - timeOf(left.createdAt));
-}
-
-function formatDate(value: string | null | undefined): string {
-  const time = timeOf(value);
-  return Number.isFinite(time) ? dateFormatter.format(new Date(time)) : "—";
 }
 
 /**
