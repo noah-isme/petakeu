@@ -136,10 +136,13 @@ describe('POST /api/reports/export -> report worker pipeline', () => {
     period = await findUnlockedPeriod(pool);
 
     queueCreated = true;
+    // Report jobs are owner-scoped (report-service getReportJob), so the
+    // enqueue and the status poll must come from the same viewer.
+    const viewerAuth = authHeader('viewer');
     const enqueue = await requestJson<EnqueueReportResponse>(appServer!.baseUrl, '/api/reports/export', {
       method: 'POST',
       headers: {
-        Authorization: authHeader('viewer'),
+        Authorization: viewerAuth,
         'content-type': 'application/json',
       },
       body: JSON.stringify({ period, regionIds: [regionId], format: 'excel' }),
@@ -151,7 +154,7 @@ describe('POST /api/reports/export -> report worker pipeline', () => {
 
     const completed = await waitFor<HttpResult<ReportDetailsResponse>>(
       () => requestJson<ReportDetailsResponse>(appServer!.baseUrl, `/api/reports/${jobId}`, {
-        headers: { Authorization: authHeader('viewer') },
+        headers: { Authorization: viewerAuth },
       }),
       (result) => result.status === 200 && ['completed', 'failed'].includes(result.body.data?.status),
       { label: `report ${jobId} to reach a terminal status` },

@@ -7,7 +7,7 @@
  * the containers and volumes after every run.
  */
 
-import { chmod, mkdir, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawn } from "node:child_process";
@@ -119,7 +119,7 @@ try {
     composeFile,
     services: { postgresPort, redisPort, minioPort },
     migrationCommand: "pnpm --filter @petakeu/server migrate (twice)",
-    integrationCommand: "vitest lifecycle, upload-pipeline, report-generation (serialized)"
+    integrationCommand: "vitest lifecycle, upload-pipeline, report-generation, audit-export (serialized)"
   });
 
   await runCommand("pnpm", ["--filter", "@petakeu/server", "migrate"], {
@@ -150,8 +150,12 @@ try {
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter(Boolean);
+  // Same selection rule as apps/server/src/db/migrate.ts getMigrationFiles().
+  const expectedMigrations = (
+    await readdir(path.join(rootDir, "apps/server/migrations"), { withFileTypes: true })
+  ).filter((entry) => entry.isFile() && /^\d+_.+\.sql$/.test(entry.name)).length;
   if (
-    migrationLines[0] !== "9" ||
+    migrationLines[0] !== String(expectedMigrations) ||
     migrationLines[1] !== "report_templates" ||
     migrationLines[2] !== "t"
   ) {
@@ -175,6 +179,7 @@ try {
       "src/integration/lifecycle.integration.test.ts",
       "src/integration/upload-pipeline.integration.test.ts",
       "src/integration/report-generation.integration.test.ts",
+      "src/integration/audit-export.integration.test.ts",
       "--no-file-parallelism",
       "--reporter=json",
       `--outputFile=${integrationReport}`

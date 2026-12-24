@@ -9,3 +9,4 @@ auditRouter.use(requireAuth);
 auditRouter.use(requireRole('admin'));
 
 auditRouter.get('/', auditController.listAuditLogs);
+auditRouter.get('/export', auditController.exportAuditLogsXlsx);
