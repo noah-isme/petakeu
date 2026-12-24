@@ -41,7 +41,7 @@ test.describe("Tampilan tersimpan", () => {
     await expect(menu(page).getByTestId("saved-view-item").filter({ hasText: "Pertumbuhan semester 1" })).toBeVisible();
 
     // Navigate away client-side.
-    await page.getByRole("navigation").getByRole("button", { name: "Peta Heatmap" }).click();
+    await page.getByRole("navigation").getByRole("button", { name: "Peta Panas" }).click();
     await expect(page).toHaveURL(/\/map/);
     await expect(menu(page)).toBeVisible({ timeout: 30_000 });
 
@@ -54,9 +54,9 @@ test.describe("Tampilan tersimpan", () => {
     await expect(page.getByLabel("Peringkat")).toHaveValue("growth");
 
     // Delete removes it.
-    page.once("dialog", (dialog) => void dialog.accept());
     await menu(page).getByRole("button", { name: "Tampilan tersimpan" }).click();
     await menu(page).getByRole("button", { name: "Hapus tampilan Pertumbuhan semester 1" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Hapus" }).click();
     await expect(menu(page).getByTestId("saved-view-item")).toHaveCount(0);
     await expect(menu(page).getByText("Belum ada tampilan tersimpan.")).toBeVisible();
   });

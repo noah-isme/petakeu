@@ -11,7 +11,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 const adminToken = process.env.PETAKEU_ADMIN_TOKEN;
 
 const primaryRoutes = [
-  { path: "/map", label: "Peta Heatmap" },
+  { path: "/map", label: "Peta Panas" },
   { path: "/analytics", label: "Analitik Eksekutif" },
   { path: "/reports", label: "Ringkasan Laporan" },
   { path: "/uploads", label: "Unggah Data Excel" },
@@ -245,4 +245,63 @@ test.describe("R5 serious/critical accessibility gate", () => {
       expect(severeViolations, JSON.stringify(severeViolations, null, 2)).toEqual([]);
     });
   }
+});
+
+test.describe("UX rollout: mobile layout (390x844)", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("map renders above KPI cards, palette trigger is visible, icon buttons are 44px", async ({ page }) => {
+    await page.goto("/map", { waitUntil: "domcontentloaded" });
+    const mapCard = page.getByTestId("leaflet-map").or(page.locator(".leaflet-container")).first();
+    await expect(mapCard).toBeVisible();
+    const kpi = page.getByTestId("kpi-yoy").first();
+    await expect(kpi).toBeVisible();
+    const mapBox = await mapCard.boundingBox();
+    const kpiBox = await kpi.boundingBox();
+    expect(mapBox && kpiBox && mapBox.y < kpiBox.y).toBeTruthy();
+
+    await expect(page.getByRole("button", { name: "Cari wilayah atau halaman" })).toBeVisible();
+
+    const iconButtons = page
+      .locator("header button:visible, main button:visible")
+      .filter({ hasNot: page.locator("text=/\\S/") });
+    const count = await iconButtons.count();
+    for (let i = 0; i < count; i += 1) {
+      const box = await iconButtons.nth(i).boundingBox();
+      expect(box && box.width >= 44 && box.height >= 44, `icon button #${i} is at least 44x44`).toBeTruthy();
+    }
+  });
+
+  test("/uploads review shows cards and no table", async ({ page }) => {
+    await page.goto("/uploads", { waitUntil: "domcontentloaded" });
+    await expect(page.locator("main").first()).toBeVisible();
+    await expect(page.locator("main table")).toHaveCount(0);
+  });
+});
+
+test.describe("UX rollout: dark mode follows the class, not the OS", () => {
+  test("theme=dark under an OS light scheme changes shell, chart grid and tiles", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.goto("/analytics", { waitUntil: "domcontentloaded" });
+    const shell = page.getByTestId("app-shell");
+    await expect(shell).toBeVisible();
+    const lightBg = await shell.evaluate((el) => getComputedStyle(el).backgroundColor);
+    const grid = page.locator(".recharts-cartesian-grid line").first();
+    const lightStroke = (await grid.count()) ? await grid.evaluate((el) => getComputedStyle(el).stroke) : null;
+
+    await page.evaluate(() => window.localStorage.setItem("petakeu-theme", "dark"));
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(page.locator("html")).toHaveClass(/dark/);
+    const darkBg = await page.getByTestId("app-shell").evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(darkBg).not.toBe(lightBg);
+    const darkGrid = page.locator(".recharts-cartesian-grid line").first();
+    if (lightStroke !== null && (await darkGrid.count())) {
+      expect(await darkGrid.evaluate((el) => getComputedStyle(el).stroke)).not.toBe(lightStroke);
+    }
+
+    await page.goto("/map", { waitUntil: "domcontentloaded" });
+    const tile = page.locator(".leaflet-tile").first();
+    await expect(tile).toBeVisible({ timeout: 15_000 });
+    expect(await tile.getAttribute("src")).toMatch(/basemaps\.cartocdn\.com|dark/);
+  });
 });

@@ -416,10 +416,10 @@ test.describe("Laporan saya (/reports)", () => {
       });
     });
 
-    const provinceSelect = page.getByLabel("Pilih provinsi untuk laporan");
-    await expect(provinceSelect.locator("option").first()).toBeAttached();
-    const firstProvince = await provinceSelect.locator("option").first().getAttribute("value");
-    await provinceSelect.selectOption([firstProvince!]);
+    // ProvinceMultiSelect: a searchable listbox of checkbox options.
+    const provinceList = page.getByRole("listbox", { name: "Pilih provinsi untuk laporan" });
+    await expect(provinceList.getByRole("option").first()).toBeAttached();
+    await provinceList.getByRole("option").first().click();
     await page.getByRole("button", { name: "Buat laporan" }).click();
 
     await expect(page.getByText("Laporan dimasukkan ke antrean").first()).toBeVisible();

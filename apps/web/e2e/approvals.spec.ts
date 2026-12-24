@@ -44,6 +44,8 @@ test.describe("Persetujuan & kunci periode", () => {
     await expect(row.getByText("Disetujui")).toBeVisible();
 
     await row.getByRole("button", { name: "Publikasikan" }).click();
+    const publishDialog = page.getByRole("alertdialog", { name: "Terbitkan data unggahan ini?" });
+    await publishDialog.getByRole("button", { name: "Terbitkan" }).click();
     await expect(row).toHaveAttribute("data-status", "published");
     await expect(row.getByText("Dipublikasikan")).toBeVisible();
 
@@ -73,12 +75,14 @@ test.describe("Persetujuan & kunci periode", () => {
     await lockForm.getByLabel("Periode").fill(selectedPeriod);
     await lockForm.getByLabel("Alasan").fill("Tutup buku");
     await lockForm.getByRole("button", { name: "Kunci periode" }).click();
+    await page.getByRole("alertdialog", { name: /^Kunci periode/ }).getByRole("button", { name: "Kunci periode" }).click();
     await expect(page.getByTestId("period-locked-badge")).toBeVisible();
     await expect(page.getByTestId("period-locked-badge")).toHaveText(/Terkunci/);
 
     // The mock upload stages a single 2024-09 row.
     await lockForm.getByLabel("Periode").fill("2024-09");
     await lockForm.getByRole("button", { name: "Kunci periode" }).click();
+    await page.getByRole("alertdialog", { name: /^Kunci periode/ }).getByRole("button", { name: "Kunci periode" }).click();
     await expect(page.getByRole("list", { name: "Periode terkunci" }).getByRole("listitem")).toHaveCount(selectedPeriod === "2024-09" ? 1 : 2);
 
     // Client-side navigation keeps the in-page MSW stores.

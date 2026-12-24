@@ -16,6 +16,7 @@ test.describe("Reports Summary & About Documentation Features", () => {
     await expect(page.getByText("Total Wilayah")).toBeVisible();
     await expect(page.getByText("Total Nominal")).toBeVisible();
     await expect(page.getByText("Agregasi dari data unggahan terkonfirmasi", { exact: false })).toBeVisible();
+    await expect(page.getByText("Kartu ringkasan memakai agregat peta yang diperbarui berkala", { exact: false })).toBeVisible();
     // The hardcoded province breakdown is gone.
     await expect(page.getByText("3.340.000.000", { exact: false })).toHaveCount(0);
 
